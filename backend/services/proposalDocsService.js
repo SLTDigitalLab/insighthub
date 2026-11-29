@@ -6,7 +6,9 @@ const { v4: uuidv4 } = require('uuid');
 // Files live under backend/uploads/proposals/<refNo>/<docType>-<timestamp>.<ext>
 // (never served statically: see the 404 guard in server.js; downloads go through the authenticated GET route).
 
-const STATUSES = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed'];
+const STATUSES = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'];
+// Documents that MUST be attached before a status can be saved: Completed needs the UAT. Mirrored in frontend/src/utils/proposalSteps.js.
+const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': ['uat'] };
 const DOC_TYPES = ['customerConfirmation', 'creditApproval', 'singleSourceApproval', 'uat'];
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_NOTE = 500;
@@ -131,28 +133,56 @@ function makeEvent(p, { status, note = '', documents = {}, userEmail = '', versi
 }
 
 // ---- Steps (the version history timeline) --------------------------------------------------------------------------------------
-// Every history event is a step. Order: createdAt, then sequence. The first is "Original"; every later step whose status is not
-// Confirmed / Completed is V1, V2, V3...; Confirmed and Completed carry no label. A step's content is its event's content version, except
-// Confirmed / Completed, which show the content of the last numbered step before them.
-const FINAL_STATUSES = ['Confirmed', 'Completed'];
+// Every status change is a history event; consecutive events are grouped into BOXES (steps), the cards of the timeline:
+//   Draft → Sent (and an edit while Draft)  same box (the first one, "Original"; Rejected from Draft also ends in it)
+//   Sent / Revised & Sent → Revised         new box: V1, V2, V3... (a second edit while Revised stays in the box)
+//   Revised → Revised & Sent                same box
+//   Confirmed, Completed, Rejected (except from Draft)   always a new box, no V label
+// A box shows its LAST event. A step's content is that event's content version, except Confirmed / Completed / Rejected, which show the
+// content of the last numbered box before them.
+const FINAL_STATUSES = ['Confirmed', 'Completed', 'Rejected']; // no V label; Confirmed can still move on to Completed (see NEXT_STATUSES)
 const isFinalStatus = s => FINAL_STATUSES.includes(s);
-const statusRank = s => STATUSES.indexOf(s);
-// The statuses a proposal can still be moved to: only those AFTER the current one in STATUSES
-const nextStatuses = current => (statusRank(current) < 0 ? [...STATUSES] : STATUSES.slice(statusRank(current) + 1));
 
-const VIEW_ONLY_MESSAGE = 'This proposal is Confirmed or Completed, so it is view-only: it can no longer be edited, saved or regenerated. You can still view it and download the Word / PDF.';
+// The flow: the statuses a proposal can be moved to from each status. Completed and Rejected end it.
+const NEXT_STATUSES = {
+  'Draft': ['Sent', 'Rejected'],
+  'Sent': ['Revised', 'Confirmed', 'Rejected'],
+  'Revised': ['Revised & Sent', 'Confirmed', 'Rejected'],
+  'Revised & Sent': ['Revised', 'Confirmed', 'Rejected'],
+  'Confirmed': ['Completed'],
+  'Completed': [],
+  'Rejected': [],
+};
+const nextStatuses = current => [...(NEXT_STATUSES[current] || STATUSES)];
+
+const VIEW_ONLY_MESSAGE = 'This proposal is Confirmed, Completed or Rejected, so it is view-only: it can no longer be edited, saved or regenerated. You can still view it and download the Word / PDF.';
 function assertEditable(p) {
   if (p && isFinalStatus(p.status)) throw Object.assign(new Error(VIEW_ONLY_MESSAGE), { status: 409 });
 }
 
-// [{ event, label, number, finalStep, versionNumber }] for a history; label is '' for Confirmed / Completed.
+// Does `status` join the box whose last event has status `last`?
+function joinsBox(last, status) {
+  if (status === 'Draft' || status === 'Sent') return last === 'Draft' || last === 'Sent';
+  if (status === 'Revised' || status === 'Revised & Sent') return last === 'Revised';
+  if (status === 'Rejected') return last === 'Draft';
+  return false; // Confirmed, Completed
+}
+
+// [{ event, events, label, number, finalStep, versionNumber }] for a history; label is '' for Confirmed / Completed / Rejected boxes.
 function buildSteps(history) {
   const sorted = sortHistory(history);
+  const boxes = [];
+  sorted.forEach(event => {
+    const box = boxes[boxes.length - 1];
+    if (box && joinsBox(box[box.length - 1].status, event.status)) box.push(event);
+    else boxes.push([event]);
+  });
   let n = 0;
-  const steps = sorted.map((event, i) => {
+  const steps = boxes.map((events, i) => {
+    const event = events[events.length - 1];
     const finalStep = isFinalStatus(event.status);
     if (i > 0 && !finalStep) n += 1;
-    return { event, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, versionNumber: event.versionNumber };
+    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, versionNumber: event.versionNumber };
   });
   // content: a numbered step uses its own content version; Confirmed / Completed the last numbered step's before them
   steps.forEach((s, i) => {
@@ -326,4 +356,4 @@ const fileNamePart = v => {
 // <reference if any>_<customer>_<rest...>.<ext>, parts that are empty are left out (never "undefined", "null" or a dangling dash)
 const buildFileName = (parts, ext) => `${parts.map(fileNamePart).filter(Boolean).join('_') || 'Proposal'}.${ext}`;
 
-module.exports = { FINAL_STATUSES, isFinalStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };
+module.exports = { REQUIRED_DOCS, FINAL_STATUSES, isFinalStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };

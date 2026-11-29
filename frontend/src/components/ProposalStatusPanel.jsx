@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RefreshCw, Upload, Download, X, AlertCircle, FileText } from 'lucide-react';
 import { getProposalHistory, updateProposalStatus, uploadHistoryDocument, downloadProposalDocument } from '../api';
 import ProposalVersionView from './ProposalVersionView';
-import { STATUS_ORDER, buildSteps, baseRefOf, stepRef, stepName, nextStatuses } from '../utils/proposalSteps';
+import { STATUS_ORDER, REQUIRED_DOCS, buildSteps, baseRefOf, stepRef, stepName, nextStatuses } from '../utils/proposalSteps';
 
 // Expanded row of the Generated Proposals Archive: version/status graph + status update with document uploads.
 
-export const STATUS_OPTIONS = STATUS_ORDER; // Draft → Sent → Revised → Revised & Sent → Confirmed → Completed
+export const STATUS_OPTIONS = STATUS_ORDER; // Draft, Sent, Revised, Revised & Sent, Confirmed, Completed, Rejected (the flow itself: utils/proposalSteps.js)
 
 const NODE_COLORS = {
   'Draft': { dot: '#94a3b8', bg: '#f1f5f9', fg: '#475569' },
@@ -15,6 +15,7 @@ const NODE_COLORS = {
   'Revised & Sent': { dot: '#ea580c', bg: '#ffedd5', fg: '#c2410c' },
   'Confirmed': { dot: '#22c55e', bg: '#dcfce7', fg: '#15803d' },
   'Completed': { dot: '#166534', bg: '#166534', fg: '#ffffff' },
+  'Rejected': { dot: '#dc2626', bg: '#fee2e2', fg: '#b91c1c' },
 };
 
 const DOC_SLOTS = {
@@ -93,10 +94,13 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
   const currentStatus = latest ? latest.status : proposal.status || 'Draft';
   const allowedNext = nextStatuses(currentStatus); // only the statuses after the current one
   const baseRef = baseRefOf(proposal);
-  // No status picked: manage the current entry's documents (Confirmed: the three approvals, Completed: UAT) instead of queueing new ones
-  const editingCurrent = !!latest && !status;
+  // No status picked: manage the Confirmed entry's documents (the three approvals) instead of queueing new ones. Completed documents (UAT) can
+  // only be attached while saving the Completed status.
+  const editingCurrent = !!latest && !status && currentStatus === 'Confirmed';
   const slots = DOC_SLOTS[editingCurrent ? currentStatus : status] || [];
   const missing = slots.filter(s => (editingCurrent ? !(latest.documents || {})[s.type] : !files[s.type])).length;
+  const required = !editingCurrent && status ? (REQUIRED_DOCS[status] || []) : []; // documents this status cannot be saved without
+  const missingRequired = required.filter(t => !files[t]);
 
   const pick = (docType, file) => {
     if (!file) return;
@@ -128,6 +132,7 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
   };
 
   const save = async () => {
+    if (missingRequired.length) return showToast && showToast(`Attach ${missingRequired.map(t => SLOT_LABELS[t] || t).join(', ')} before saving ${status}.`, 'error');
     setSaving(true);
     try {
       const data = await updateProposalStatus(refNo, { status, note: note.trim(), files }, userEmail);
@@ -211,6 +216,7 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
                     </div>
                     <div style={{ color: '#64748b' }}>{fmtDate(h.createdAt)}</div>
                     <div style={{ color: '#64748b', wordBreak: 'break-all' }} title={h.userEmail}>{h.userEmail || '—'}</div>
+                    {baseRef && <div style={{ color: '#0369a1', fontFamily: 'monospace', fontWeight: 700, wordBreak: 'break-all', marginTop: 2 }} title="Proposal reference of this step">{stepRef(baseRef, st)}</div>}
                     {h.note && <div style={{ marginTop: 4, color: '#334155', fontStyle: 'italic', wordBreak: 'break-word' }}>“{h.note}”</div>}
                     {docs.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
@@ -235,8 +241,8 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
       {/* Update status */}
       <div style={{ marginTop: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 16px' }}>
         <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0B2A6F', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>Update status</div>
-        {currentStatus === 'Completed' ? (
-          <div style={{ fontSize: '0.88rem', fontWeight: 700, color: '#166534' }}>Completed — final</div>
+        {allowedNext.length === 0 ? (
+          <div style={{ fontSize: '0.88rem', fontWeight: 700, color: currentStatus === 'Rejected' ? '#b91c1c' : '#166534' }}>{currentStatus} — final</div>
         ) : (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>
@@ -252,8 +258,8 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
             <input type="text" value={note} maxLength={NOTE_MAX} disabled={saving} onChange={e => setNote(e.target.value)} placeholder="e.g. Sent to customer by email"
               style={{ padding: '7px 10px', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.85rem' }} />
           </label>
-          <button type="button" onClick={save} disabled={saving || loading || !status}
-            style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: '#0284c7', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: saving ? 'default' : 'pointer', opacity: saving || !status ? 0.7 : 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <button type="button" onClick={save} disabled={saving || loading || !status || missingRequired.length > 0}
+            style={{ padding: '8px 20px', borderRadius: 6, border: 'none', background: '#0284c7', color: '#fff', fontWeight: 700, fontSize: '0.85rem', cursor: saving ? 'default' : 'pointer', opacity: saving || !status || missingRequired.length ? 0.7 : 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {saving && <RefreshCw size={13} className="spin" />} Save
           </button>
         </div>
@@ -289,7 +295,9 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
             {missing > 0 && (
               <div style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 6, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '7px 10px', fontSize: '0.78rem', fontWeight: 600 }}>
                 <AlertCircle size={14} style={{ flexShrink: 0 }} />
-                {missing} of {slots.length} document{slots.length > 1 ? 's' : ''} not attached. You can still save and add {missing > 1 ? 'them' : 'it'} later.
+                {missingRequired.length > 0
+                  ? `${missingRequired.map(t => SLOT_LABELS[t] || t).join(', ')} required before you can save.`
+                  : `${missing} of ${slots.length} document${slots.length > 1 ? 's' : ''} not attached. You can still save and add ${missing > 1 ? 'them' : 'it'} later.`}
               </div>
             )}
           </div>

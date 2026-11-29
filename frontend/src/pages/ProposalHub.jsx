@@ -353,19 +353,25 @@ export default function ProposalHub() {
     setSavedProposals(prev => prev.map(p => (p.id === refNo ? { ...p, status, statusHistory } : p)) /* refNo here is the proposal id */);
   };
 
+  // Search: Ref No (base and every <base>-Vn), Company, Product, Solution, AM name and Status (plus the proposal type, industry and preparer)
+  const searchTextOf = p => {
+    const f = p.fields || {};
+    const products = (Array.isArray(p.products) ? p.products : []).map(x => (x && typeof x === 'object' ? x.name : x));
+    const solutions = [...(Array.isArray(f.solutionItems) ? f.solutionItems.map(i => i && (i.item || i.name)) : []), f.ackSolution];
+    return [
+      ...allRefsOf(p), p.refNo, f.refNo,
+      p.companyName,
+      ...products,
+      ...solutions,
+      p.generatorName, p.generatedBy, f.amName, // the account manager
+      statusOf(p),
+      p.proposalType === 'solution' ? 'solution' : (p.proposalType === 'productSolution' ? 'product + solution' : 'product'),
+      p.category,
+    ].filter(v => typeof v === 'string' && v).join('\n').toLowerCase();
+  };
   const filteredProposals = savedProposals.filter(p => {
     const q = proposalSearch.toLowerCase().trim();
-    if (!q) return true;
-    return (
-      statusOf(p).toLowerCase().includes(q) ||
-      (p.proposalType === 'solution' ? 'solution' : (p.proposalType === 'productSolution' ? 'product + solution' : 'product')).includes(q) ||
-      (p.companyName && p.companyName.toLowerCase().includes(q)) ||
-      (p.refNo && p.refNo.toLowerCase().includes(q)) ||
-      allRefsOf(p).some(r => r.toLowerCase().includes(q)) || // the base reference and every <base>-Vn
-      ((p.fields && p.fields.refNo) && String(p.fields.refNo).toLowerCase().includes(q)) ||
-      (p.category && p.category.toLowerCase().includes(q)) ||
-      (p.generatedBy && p.generatedBy.toLowerCase().includes(q))
-    );
+    return !q || searchTextOf(p).includes(q);
   });
 
   return (
@@ -781,7 +787,7 @@ export default function ProposalHub() {
                     type="text"
                     value={proposalSearch}
                     onChange={e => setProposalSearch(e.target.value)}
-                    placeholder="Search company or Ref No..."
+                    placeholder="Search Ref No, company, product, solution, AM, status..."
                     style={{ padding: '8px 14px 8px 36px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.85rem', width: 260 }}
                   />
                 </div>

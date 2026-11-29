@@ -1,30 +1,58 @@
-// The version history timeline of a proposal. Same rules as the backend (services/proposalDocsService.js buildSteps / stepRef):
-//  - steps are the history events sorted by createdAt, then sequence
-//  - the first is "Original"; every later step whose status is not Confirmed / Completed is V1, V2, V3...; Confirmed and Completed have no label
-//  - the document reference of a step: Original and Confirmed / Completed = the base reference, Vn = <base>-Vn ("SLTM-V2" when the base ends with "-")
+// The version history timeline of a proposal. Same rules as the backend (services/proposalDocsService.js buildSteps / stepRef).
+// Every status change is a history event, sorted by createdAt then sequence; consecutive events are grouped into BOXES (the cards):
+//  - Draft → Sent (and an edit while Draft): same box (the first, "Original"); Rejected straight from Draft ends in it too
+//  - Sent / Revised & Sent → Revised: new box V1, V2, V3...; Revised → Revised & Sent: same box
+//  - Confirmed, Completed and Rejected (except from Draft): always a new box, no V label
+//  - a box shows its LAST event; the document reference of a box: Original and Confirmed / Completed / Rejected = the base reference,
+//    Vn = <base>-Vn ("SLTM-V2" when the base ends with "-")
 
-export const STATUS_ORDER = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed'];
-export const isFinalStatus = status => status === 'Confirmed' || status === 'Completed';
+export const STATUS_ORDER = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'];
+// Confirmed / Completed / Rejected: no V label, and (Confirmed apart, which still moves on to Completed) the end of the flow
+export const isFinalStatus = status => status === 'Confirmed' || status === 'Completed' || status === 'Rejected';
 
-// The statuses a proposal can still be moved to: only those after the current one
-export const nextStatuses = current => {
-  const i = STATUS_ORDER.indexOf(current);
-  return i < 0 ? [...STATUS_ORDER] : STATUS_ORDER.slice(i + 1);
+// The flow: the statuses a proposal can be moved to from each status. Completed and Rejected end it.
+const NEXT_STATUSES = {
+  'Draft': ['Sent', 'Rejected'],
+  'Sent': ['Revised', 'Confirmed', 'Rejected'],
+  'Revised': ['Revised & Sent', 'Confirmed', 'Rejected'],
+  'Revised & Sent': ['Revised', 'Confirmed', 'Rejected'],
+  'Confirmed': ['Completed'],
+  'Completed': [],
+  'Rejected': [],
 };
+export const nextStatuses = current => [...(NEXT_STATUSES[current] || STATUS_ORDER)];
+
+// Documents that MUST be attached before a status can be saved: Completed needs the UAT (same list in the backend, proposalDocsService.REQUIRED_DOCS)
+export const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': ['uat'] };
 
 const time = iso => Date.parse(iso) || 0;
 export const sortHistory = list => [...(list || [])].sort((a, b) => time(a.createdAt) - time(b.createdAt) || (a.sequence || 0) - (b.sequence || 0));
 
-// [{ event, label, number, finalStep, contentVersion, contentLabel }]
-//   contentVersion: the content version the step shows (Confirmed / Completed: the last numbered step's)
+// Does `status` join the box whose last event has status `last`?
+function joinsBox(last, status) {
+  if (status === 'Draft' || status === 'Sent') return last === 'Draft' || last === 'Sent';
+  if (status === 'Revised' || status === 'Revised & Sent') return last === 'Revised';
+  if (status === 'Rejected') return last === 'Draft';
+  return false; // Confirmed, Completed
+}
+
+// [{ event, events, label, number, finalStep, contentVersion, contentLabel }]
+//   event / events: the box's last event (what it shows) / all its events
+//   contentVersion: the content version the step shows (Confirmed / Completed / Rejected: the last numbered step's)
 //   contentLabel:   the earlier step the content is unchanged since (null when this step changed / created the content)
 export function buildSteps(history) {
-  const sorted = sortHistory(history);
+  const boxes = [];
+  sortHistory(history).forEach(event => {
+    const box = boxes[boxes.length - 1];
+    if (box && joinsBox(box[box.length - 1].status, event.status)) box.push(event);
+    else boxes.push([event]);
+  });
   let n = 0;
-  const steps = sorted.map((event, i) => {
+  const steps = boxes.map((events, i) => {
+    const event = events[events.length - 1];
     const finalStep = isFinalStatus(event.status);
     if (i > 0 && !finalStep) n += 1;
-    return { event, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, contentVersion: event.versionNumber, contentLabel: null };
+    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, contentVersion: event.versionNumber, contentLabel: null };
   });
   steps.forEach((s, i) => {
     if (!s.finalStep) return;
@@ -45,7 +73,7 @@ export function stepRef(base, step) {
   return b.endsWith('-') ? `${b}V${step.number}` : `${b}-V${step.number}`;
 }
 
-// What the step is called on screen: its label, or just the status for Confirmed / Completed
+// What the step is called on screen: its label, or just the status for Confirmed / Completed / Rejected
 export const stepName = step => step.label || step.event.status;
 
 // The current (latest) step of a proposal, from the history it carries
@@ -64,5 +92,5 @@ export const currentStatusOf = proposal => {
   return STATUS_ORDER.includes(status) ? status : 'Draft';
 };
 
-// Which button an archive row shows in the Edit position: View (read-only) for Confirmed / Completed, Edit for every other status
+// Which button an archive row shows in the Edit position: View (read-only) for Confirmed / Completed / Rejected, Edit for every other status
 export const rowActionOf = proposal => (isFinalStatus(currentStatusOf(proposal)) ? 'View' : 'Edit');

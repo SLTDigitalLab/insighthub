@@ -84,7 +84,8 @@ function refTagKeysFor(proposal, snap, base) {
 // { step, steps, snap, ref, fileName } of a step; the current (last) step when eventId is empty. Throws 404 for an unknown step.
 function describeStep(proposal, eventId) {
   const steps = docs.buildSteps(proposal.statusHistory);
-  const step = eventId ? steps.find(s => s.event.id === eventId) : steps[steps.length - 1];
+  // any event of a box opens the box
+  const step = eventId ? steps.find(s => s.events.some(e => e.id === eventId)) : steps[steps.length - 1];
   if (!step) throw fail(404, 'Step not found');
   const snap = findVersion(proposal, step.versionNumber);
   const base = docs.baseRefOf(proposal);

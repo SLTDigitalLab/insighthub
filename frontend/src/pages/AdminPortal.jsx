@@ -27,7 +27,7 @@ export const ENTERPRISE_SECTIONS = [
 ];
 
 export const REBM_SUB_SECTIONS = [
-  'CPN', 'CPS', 'EP', 'NCP', 'NP', 'NWPE', 'NWPW', 'SAB', 'SPE', 'SPW',
+  'CPN', 'CPS', 'EP', 'HQ', 'NCP', 'NP', 'NWPE', 'NWPW', 'SAB', 'SPE', 'SPW',
   'UVA', 'WPC1', 'WPC2', 'WPE', 'WPN', 'WPNE', 'WPS', 'WPSE', 'WPSW'
 ];
 

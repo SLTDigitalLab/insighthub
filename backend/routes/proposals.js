@@ -456,7 +456,8 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
       if (!proposalDocs.STATUSES.includes(status)) {
         return res.status(400).json({ error: `status must be one of: ${proposalDocs.STATUSES.join(', ')}` });
       }
-      // The status can only move forward: Draft → Sent → Revised → Revised & Sent → Confirmed → Completed (editing content is what goes back to Revised)
+      // The flow (proposalDocs.NEXT_STATUSES): Draft → Sent | Rejected; Sent → Revised | Confirmed | Rejected; Revised → Revised & Sent | Confirmed | Rejected;
+      // Revised & Sent → Revised | Confirmed | Rejected; Confirmed → Completed. Completed and Rejected end it.
       const allowedNext = proposalDocs.nextStatuses(req.proposal.status);
       if (!allowedNext.includes(status)) {
         return res.status(422).json({ error: allowedNext.length ? `A proposal that is ${req.proposal.status} can only be moved to: ${allowedNext.join(', ')}.` : `A ${req.proposal.status} proposal is final: its status can no longer be changed.` });
@@ -472,6 +473,8 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
         const file = files[docType] && files[docType][0];
         if (file && !proposalDocs.validateFile(file)) return res.status(400).json({ error: BAD_FILE });
       }
+      const missingRequired = (proposalDocs.REQUIRED_DOCS[status] || []).filter(t => !(files[t] && files[t][0]));
+      if (missingRequired.length) return res.status(400).json({ error: `A ${status} status needs these documents attached: ${missingRequired.join(', ')}.` });
       const documents = {};
       for (const docType of allowed) {
         const file = files[docType] && files[docType][0];
@@ -499,6 +502,7 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
 router.post('/:refNo/history/:historyId/documents/:docType', requireUser, resolveDocRequest, (req, res) => {
   const entry = req.proposal.statusHistory.find(h => h.id === req.params.historyId);
   if (!entry) return res.status(404).json({ error: 'History entry not found' });
+  if (entry.status === 'Completed') return res.status(409).json({ error: 'A Completed proposal is final: documents can only be attached while saving the Completed status.' });
   if (!(proposalDocs.STATUS_DOC_TYPES[entry.status] || []).includes(req.params.docType)) {
     return res.status(400).json({ error: `${req.params.docType} documents are not accepted for status ${entry.status}` });
   }
