@@ -46,8 +46,8 @@ const wordText = b => new PizZip(b).file('word/document.xml').asText().replace(/
 const FULL_PRODUCT = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
 
 (async () => {
-  userService.inviteUser({ email: 'rep@example.com', name: 'Account Manager', section: 'rebm', subSection: 'wpe' });
-  userService.inviteUser({ email: 'admin@example.com', name: 'Admin', section: 'REBM', subSection: 'WPE' });
+  userService.inviteUser({ email: 'rep@example.com', name: 'Account Manager', section: 'sme', subSection: 'wpe' });
+  userService.inviteUser({ email: 'admin@example.com', name: 'Admin', section: 'SME', subSection: 'WPE' });
   Object.assign(userService.getUserByEmail('admin@example.com'), { section: '', subSection: '', rebmArea: '' });
   tmplSvc.uploadAndActivate({ buffer: build(), filename: 'flows_template.docx', uploadedBy: 'tester' });
   const wb = XLSX.utils.book_new();
@@ -87,7 +87,7 @@ const FULL_PRODUCT = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
 
   const checkProduct = async () => {
     const rep = await product('rep@example.com', 'Prod Rep Co');
-    assert.ok(FULL_PRODUCT.test(rep.ref) && rep.ref.startsWith('SLTM-REBM-WPE-'), rep.ref);
+    assert.ok(FULL_PRODUCT.test(rep.ref) && rep.ref.startsWith('SLTM-SME-WPE-'), rep.ref);
     assert.notStrictEqual(rep.ref, 'SLTM-FAKE-AI-99999999');
     const adm = await product('admin@example.com', 'Prod Admin Co');
     assert.strictEqual(adm.ref, 'SLTM-', 'an admin gets exactly "SLTM-", not an empty reference');
@@ -97,9 +97,9 @@ const FULL_PRODUCT = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
   };
   const checkSolution = async () => {
     const a = await solutionFlow('rep@example.com', { quotationRef: 'PR: 2026/0451' }, 'Sol A');
-    assert.deepStrictEqual([a.ref, a.field], ['SLTM-REBM-WPE-2026-0451', 'SLTM-REBM-WPE-2026-0451']);
+    assert.deepStrictEqual([a.ref, a.field], ['SLTM-SME-WPE-2026-0451', 'SLTM-SME-WPE-2026-0451']);
     const b = await solutionFlow('rep@example.com', { quotationRef: 'PR:' }, 'Sol B');
-    assert.deepStrictEqual([b.ref, b.field], ['SLTM-REBM-WPE-', 'SLTM-REBM-WPE-']);
+    assert.deepStrictEqual([b.ref, b.field], ['SLTM-SME-WPE-', 'SLTM-SME-WPE-']);
     const c = await solutionFlow('admin@example.com', { quotationRef: 'PR: 2026/0451' }, 'Sol C');
     assert.deepStrictEqual([c.ref, c.field], ['SLTM-', 'SLTM-']);
     for (const x of [a, b, c]) { await downloads(x.id, x.ref); storage.deleteProposal(x.id); }

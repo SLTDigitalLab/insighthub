@@ -8,7 +8,7 @@ export const SLT_SECTIONS = [
   'Enterprise Medium',
   'Government',
   'Carrier business',
-  'REBM'
+  'SME'
 ];
 
 export const MOBITEL_SECTIONS = [
@@ -22,12 +22,12 @@ export const ENTERPRISE_SECTIONS = [
   ...MOBITEL_SECTIONS
 ];
 
-export const REBM_SUB_SECTIONS = [
+export const SME_SUB_SECTIONS = [
   'CPN', 'CPS', 'EP', 'HQ', 'NCP', 'NP', 'NWPE', 'NWPW', 'SAB', 'SPE', 'SPW',
   'UVA', 'WPC1', 'WPC2', 'WPE', 'WPN', 'WPNE', 'WPS', 'WPSE', 'WPSW'
 ];
 
-export const REBM_AREAS = REBM_SUB_SECTIONS;
+export const SME_AREAS = SME_SUB_SECTIONS;
 
 export const DESIGNATIONS = [
   'Account Manager',
@@ -112,12 +112,12 @@ const RequestAccess = () => {
         email: email.trim(),
         company,
         section,
-        subSection: company === 'SLT' && section === 'REBM' ? subSection : '',
+        subSection: company === 'SLT' && section === 'SME' ? subSection : '',
         designation,
-        userType: company === 'SLT' && section === 'REBM'
-          ? `REBM - ${subSection} (${designation})`
+        userType: company === 'SLT' && section === 'SME'
+          ? `SME - ${subSection} (${designation})`
           : `${section} (${designation})`,
-        rebmArea: company === 'SLT' && section === 'REBM' ? subSection : '',
+        rebmArea: company === 'SLT' && section === 'SME' ? subSection : '',
         serviceNumber: serviceNumber.trim(),
         mobileNumber: mobileNumber.trim(),
         note: note.trim()
@@ -340,10 +340,10 @@ const RequestAccess = () => {
               </div>
             </div>
 
-            {company === 'SLT' && section === 'REBM' && (
+            {company === 'SLT' && section === 'SME' && (
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#334155', marginBottom: '0.35rem' }}>
-                  REBM Sub-Section (19 Areas) *
+                  SME Sub-Section (19 Areas) *
                 </label>
                 <div style={{ position: 'relative' }}>
                   <Building size={16} style={{ position: 'absolute', left: '0.85rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
@@ -355,7 +355,7 @@ const RequestAccess = () => {
                       border: '1px solid #cbd5e1', borderRadius: '0.75rem', outline: 'none', background: '#ffffff', color: '#0f172a'
                     }}
                   >
-                    {REBM_SUB_SECTIONS.map(area => (
+                    {SME_SUB_SECTIONS.map(area => (
                       <option key={area} value={area}>{area}</option>
                     ))}
                   </select>

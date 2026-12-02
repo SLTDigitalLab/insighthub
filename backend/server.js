@@ -1051,9 +1051,9 @@ app.post('/api/auth/request-access', async (req, res) => {
               <td style="padding: 12px 16px; font-weight: bold; color: #475569; width: 35%; border-bottom: 1px solid #e2e8f0;">Section:</td>
               <td style="padding: 12px 16px; color: #0066FF; font-weight: bold; border-bottom: 1px solid #e2e8f0;">${user.section || 'Enterprise Large'}</td>
             </tr>
-            ${user.section === 'REBM' && user.subSection ? `
+            ${user.section === 'SME' && user.subSection ? `
             <tr>
-              <td style="padding: 12px 16px; font-weight: bold; color: #475569; border-bottom: 1px solid #e2e8f0;">REBM Sub-Section:</td>
+              <td style="padding: 12px 16px; font-weight: bold; color: #475569; border-bottom: 1px solid #e2e8f0;">SME Sub-Section:</td>
               <td style="padding: 12px 16px; color: #0f172a; font-weight: bold; border-bottom: 1px solid #e2e8f0;">${user.subSection}</td>
             </tr>
             ` : ''}
@@ -1182,8 +1182,8 @@ app.post('/api/admin/invite-user', async (req, res) => {
     const clientOrigin = req.headers.origin || APP_BASE_URL;
     const loginUrl = `${clientOrigin}/login`;
 
-    const sectionDisplay = user.section === 'REBM'
-      ? `REBM (${user.subSection})`
+    const sectionDisplay = user.section === 'SME'
+      ? `SME (${user.subSection})`
       : user.section;
 
     const inviteEmailHtml = `

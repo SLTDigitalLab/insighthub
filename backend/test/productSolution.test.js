@@ -121,8 +121,8 @@ const withExtraTag = () => changeTemplate(xml => xml.replace(/<w:sectPr[^>]*>(?!
 const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${name}}`), `${name} is in the seed template`); return xml.split(`{${name}}`).join(''); });
 
 (async () => {
-  userService.inviteUser({ email: 'rep@example.com', name: 'Account Manager', section: 'rebm', subSection: 'wpe' });
-  userService.inviteUser({ email: 'admin@example.com', name: 'Admin', section: 'REBM', subSection: 'WPE', role: 'admin' });
+  userService.inviteUser({ email: 'rep@example.com', name: 'Account Manager', section: 'sme', subSection: 'wpe' });
+  userService.inviteUser({ email: 'admin@example.com', name: 'Admin', section: 'SME', subSection: 'WPE', role: 'admin' });
   Object.assign(userService.getUserByEmail('admin@example.com'), { section: '', subSection: '', rebmArea: '' });
   solutionTemplates.uploadAndActivate({ buffer: buildSolutionTemplate(), filename: 'solution_tpl.docx', uploadedBy: 'tester' });
 
@@ -157,19 +157,19 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.strictEqual(p.companyName, CUSTOMER, 'customer name comes from the Excel (the request has no business)');
     assert.deepStrictEqual(p.products.map(x => x.id), productIds);
   };
-  await ok('user with section + sub-section and an Excel ref: SLTM-REBM-WPE-SP2026-0451', async () => {
+  await ok('user with section + sub-section and an Excel ref: SLTM-SME-WPE-SP2026-0451', async () => {
     const r = await generate('rep@example.com');
-    checkProposal(r.proposal, 'SLTM-REBM-WPE-SP2026-0451');
+    checkProposal(r.proposal, 'SLTM-SME-WPE-SP2026-0451');
     const last = sent[sent.length - 1];
-    assert.deepStrictEqual(last.refRequest, { type: 'productSolution', section: 'REBM', subSection: 'WPE' });
+    assert.deepStrictEqual(last.refRequest, { type: 'productSolution', section: 'SME', subSection: 'WPE' });
     assert.ok(!('refNo' in last), 'a new proposal sends a reference REQUEST, not a reference');
-    assert.strictEqual(r.proposal.fields.refNo, 'SLTM-REBM-WPE-SP2026-0451', 'the template\'s reference tag prints the saved reference');
+    assert.strictEqual(r.proposal.fields.refNo, 'SLTM-SME-WPE-SP2026-0451', 'the template\'s reference tag prints the saved reference');
     assert.strictEqual(r.proposal.fields.companyName, CUSTOMER);
     assert.strictEqual(refService.sanitizeProductSolutionRef(r.proposal.refNo), r.proposal.refNo);
   });
-  await ok('user with section + sub-section, Excel without a usable ref: SLTM-REBM-WPE-SP (stored under the proposal id, no ref in file names)', async () => {
+  await ok('user with section + sub-section, Excel without a usable ref: SLTM-SME-WPE-SP (stored under the proposal id, no ref in file names)', async () => {
     const r = await generate('rep@example.com', NO_REF);
-    checkProposal(r.proposal, 'SLTM-REBM-WPE-SP');
+    checkProposal(r.proposal, 'SLTM-SME-WPE-SP');
     const docs = require('../services/proposalDocsService');
     assert.strictEqual(docs.keyOf(r.proposal), r.proposal.id);
     assert.strictEqual(docs.fileRef(r.proposal), '');
@@ -184,14 +184,14 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.strictEqual(require('../services/proposalDocsService').keyOf(r.proposal), r.proposal.id);
   });
   await ok('a full reference is kept in the file name and as the storage key', async () => {
-    const full = storage.getAllProposals().find(p => p.refNo === 'SLTM-REBM-WPE-SP2026-0451');
-    assert.strictEqual(require('../services/proposalDocsService').keyOf(full), 'SLTM-REBM-WPE-SP2026-0451');
+    const full = storage.getAllProposals().find(p => p.refNo === 'SLTM-SME-WPE-SP2026-0451');
+    assert.strictEqual(require('../services/proposalDocsService').keyOf(full), 'SLTM-SME-WPE-SP2026-0451');
     const w = await download(full.id, 'docx');
-    assert.strictEqual(/filename="([^"]+)"/.exec(w.headers['content-disposition'])[1], 'SLTM-REBM-WPE-SP2026-0451.docx');
+    assert.strictEqual(/filename="([^"]+)"/.exec(w.headers['content-disposition'])[1], 'SLTM-SME-WPE-SP2026-0451.docx');
   });
   await ok('the same Excel ref twice: the second proposal gets the short form (the full reference is never used twice)', async () => {
     const r = await generate('rep@example.com');
-    assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-SP');
+    assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-SP');
   });
 
   console.log('The reference can never stop generation');
@@ -201,7 +201,7 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
       const warns = []; const w = console.warn; console.warn = (...a) => { warns.push(a.join(' ')); };
       try {
         const r = await generate('rep@example.com', workbook([['Customer', CUSTOMER], ['PR:', `X${m}`], ['Item', 'Qty'], ['b', 1]]));
-        assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-SP');
+        assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-SP');
         assert.ok(warns.some(x => /Product \+ Solution reference/.test(x)), `a warning is logged (${warns.join(' | ')})`);
         const a = await generate('admin@example.com');
         assert.strictEqual(a.proposal.refNo, 'SLTM-');
@@ -211,8 +211,8 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     });
   }
   await ok('a reference for another section is not accepted for this user', () => {
-    assert.strictEqual(refService.resolveProductSolutionRef({ section: 'rebm', subSection: 'wpe' }, 'SLTM-OTHER-SEC-SP1'), 'SLTM-REBM-WPE-SP');
-    assert.strictEqual(refService.resolveProductSolutionRef({}, 'SLTM-REBM-WPE-SP1'), 'SLTM-');
+    assert.strictEqual(refService.resolveProductSolutionRef({ section: 'sme', subSection: 'wpe' }, 'SLTM-OTHER-SEC-SP1'), 'SLTM-SME-WPE-SP');
+    assert.strictEqual(refService.resolveProductSolutionRef({}, 'SLTM-SME-WPE-SP1'), 'SLTM-');
   });
   await ok('the workflow being down is a retryable error (there is nothing to put in the proposal) and the Excel stays', async () => {
     mode = 'down';
@@ -233,7 +233,7 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     const r = await http2('post', '/product-solution/extract', { uploadId: up.uploadId, sheetName: 'Quote', productIds, user: { name: 'U' } });
     assert.strictEqual(r.status, 200, Buffer.from(r.data).toString());
     const p = JSON.parse(Buffer.from(r.data).toString()).proposal;
-    assert.strictEqual(p.refNo, 'SLTM-REBM-WPE-SPNB-1');
+    assert.strictEqual(p.refNo, 'SLTM-SME-WPE-SPNB-1');
     assert.strictEqual(p.companyName, CUSTOMER, 'from the (stubbed) AI reading the Excel');
     assert.ok(!p.fields.__meta.leadLogo, 'no logo is looked up');
     assert.ok(!('business' in (p.solution || {})));
@@ -331,10 +331,10 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
   let first;
   await ok('Word and PDF download (archive route and editor route) for a generated proposal', async () => {
     first = (await generate('rep@example.com', workbook([['Customer', CUSTOMER], ['PR:', 'ED-7'], ['Item', 'Qty'], ['b', 1]]))).proposal;
-    assert.strictEqual(first.refNo, 'SLTM-REBM-WPE-SPED-7');
+    assert.strictEqual(first.refNo, 'SLTM-SME-WPE-SPED-7');
     const w = await download(first.id, 'docx');
     assert.strictEqual(w.status, 200);
-    assert.ok(wordText(Buffer.from(w.data)).includes('SLTM-REBM-WPE-SPED-7'));
+    assert.ok(wordText(Buffer.from(w.data)).includes('SLTM-SME-WPE-SPED-7'));
     assert.strictEqual((await download(first.id, 'pdf')).status, 200);
     const ex = await http2('post', '/product-solution/export', { fields: first.fields, templateId: first.templateId, companyName: first.companyName, format: 'docx', id: first.id });
     assert.strictEqual(ex.status, 200, Buffer.from(ex.data).toString());
@@ -355,12 +355,12 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.strictEqual(s.status, 200, Buffer.from(s.data).toString());
     const p = JSON.parse(Buffer.from(s.data).toString()).proposal;
     assert.strictEqual(p.currentVersion, 2);
-    assert.strictEqual(p.refNo, 'SLTM-REBM-WPE-SPED-7');
+    assert.strictEqual(p.refNo, 'SLTM-SME-WPE-SPED-7');
     assert.ok(p.fields.__meta && p.fields.__meta.diagramTags.length === 1, 'picture settings are kept');
     const v1 = wordText(Buffer.from((await download(first.id, 'docx', 1)).data));
     const v2 = wordText(Buffer.from((await download(first.id, 'docx', 2)).data));
     assert.ok(!v1.includes('Edited scope text') && v2.includes('Edited scope text'));
-    assert.ok(v1.includes('SLTM-REBM-WPE-SPED-7') && v2.includes('SLTM-REBM-WPE-SPED-7'));
+    assert.ok(v1.includes('SLTM-SME-WPE-SPED-7') && v2.includes('SLTM-SME-WPE-SPED-7'));
   });
   await ok('Save ignores a __meta (logo / diagram settings) sent by the browser', async () => {
     const fields = { ...first.fields, projectScope: 'Edited again', __meta: { diagramTags: [], leadLogo: 'http://169.254.169.254/x' } };
@@ -374,14 +374,14 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     const r = await http2('post', `/product-solution/${first.id}/regenerate`, { user: { name: 'U' } });
     assert.strictEqual(r.status, 200, Buffer.from(r.data).toString());
     const p = JSON.parse(Buffer.from(r.data).toString()).proposal;
-    assert.strictEqual(p.refNo, 'SLTM-REBM-WPE-SPED-7');
+    assert.strictEqual(p.refNo, 'SLTM-SME-WPE-SPED-7');
     assert.ok(p.currentVersion >= 3);
     const last = sent[sent.length - 1];
     assert.strictEqual(sent.length, before + 1);
-    assert.strictEqual(last.refNo, 'SLTM-REBM-WPE-SPED-7', 'the saved reference is only echoed');
+    assert.strictEqual(last.refNo, 'SLTM-SME-WPE-SPED-7', 'the saved reference is only echoed');
     assert.ok(!('company' in last), 'still no business');
     assert.deepStrictEqual(last.products.map(x => x.id), productIds);
-    assert.strictEqual(p.fields.refNo, 'SLTM-REBM-WPE-SPED-7');
+    assert.strictEqual(p.fields.refNo, 'SLTM-SME-WPE-SPED-7');
   });
   await ok('the original Excel can be downloaded; the product editor route refuses to save this type', async () => {
     const src = await http2('get', `/product-solution/${first.id}/source`);

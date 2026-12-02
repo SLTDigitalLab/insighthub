@@ -87,7 +87,7 @@ export default function ProposalVersionView({ refNo, proposal, item, docRef, isC
       const { blob, fileName } = await downloadProposalStepFile(refNo, format, step.id, userEmail);
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.setAttribute('download', fileName); // named after the step's document reference, e.g. SLTM-REBM-WPE-48213-V3.docx
+      a.href = url; a.setAttribute('download', fileName); // named after the step's document reference, e.g. SLTM-SME-WPE-48213-V3.docx
       document.body.appendChild(a); a.click(); a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {

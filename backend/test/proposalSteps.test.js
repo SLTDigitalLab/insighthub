@@ -34,7 +34,7 @@ const headers = { 'x-user-email': EMAIL };
 const wordText = buf => new PizZip(buf).file('word/document.xml').asText().replace(/<[^>]+>/g, '');
 
 (async () => {
-  userService.inviteUser({ email: EMAIL, name: 'Steps Tester', section: 'REBM', subSection: 'WPE' });
+  userService.inviteUser({ email: EMAIL, name: 'Steps Tester', section: 'SME', subSection: 'WPE' });
   const template = tmplSvc.uploadAndActivate({ buffer: build(), filename: 'steps_template.docx', uploadedBy: 'tester' }).template;
 
   const app = express();
@@ -63,11 +63,11 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.deepStrictEqual(steps.map(s => s.event.status), ['Sent', 'Revised & Sent', 'Revised & Sent', 'Confirmed', 'Completed']);
     assert.deepStrictEqual(steps.map(s => s.events.length), [2, 2, 2, 1, 1]);
     assert.strictEqual(steps[3].versionNumber, 3, 'Confirmed shows the content of the last numbered box');
-    assert.strictEqual(docs.stepRef('SLTM-REBM-WPE-48213', steps[2]), 'SLTM-REBM-WPE-48213-V2');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[2]), 'SLTM-SME-WPE-48213-V2');
     assert.strictEqual(docs.stepRef('SLTM-', steps[2]), 'SLTM-V2');
-    assert.strictEqual(docs.stepRef('SLTM-REBM-WPE-', steps[2]), 'SLTM-REBM-WPE-V2');
-    assert.strictEqual(docs.stepRef('SLTM-REBM-WPE-48213', steps[3]), 'SLTM-REBM-WPE-48213');
-    assert.strictEqual(docs.stepRef('SLTM-REBM-WPE-48213', steps[0]), 'SLTM-REBM-WPE-48213');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-', steps[2]), 'SLTM-SME-WPE-V2');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[3]), 'SLTM-SME-WPE-48213');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[0]), 'SLTM-SME-WPE-48213');
     // Sent → Confirmed → Completed: a new box each; Sent → Revised: V1
     assert.deepStrictEqual(docs.buildSteps([ev(1, 'Draft', 1), ev(2, 'Sent', 1), ev(3, 'Revised', 2)]).map(s => s.label), ['Original', 'V1']);
     // a history that does not follow the flow is labelled by position, skipping Confirmed / Completed
@@ -93,7 +93,7 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
   });
 
   console.log('Full flow (solution proposal)');
-  const REF = 'SLTM-REBM-WPE-48213';
+  const REF = 'SLTM-SME-WPE-48213';
   const p = make(REF);
   let originalId;
   await ok('new proposal: Original only; document reference = base ref', async () => {
@@ -189,7 +189,7 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.ok(rec.versions.every(v => Array.isArray(v.refTagKeys) && v.refTagKeys.includes('ref_no')), JSON.stringify(rec.versions.map(v => v.refTagKeys)));
   });
   await ok('an older snapshot without refTagKeys is worked out once and saved', async () => {
-    const q = make('SLTM-REBM-WPE-77777');
+    const q = make('SLTM-SME-WPE-77777');
     storage.updateProposal(q.id, r => ({ ...r, versions: r.versions.map(v => { const { refTagKeys, ...rest } = v; return rest; }) }));
     assert.strictEqual(storage.getProposalById(q.id).versions[0].refTagKeys, undefined);
     assert.strictEqual((await download(q.id, 'docx')).status, 200);
@@ -207,17 +207,17 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     const first = (await history(a.id))[0];
     assert.ok(wordText(Buffer.from((await download(a.id, 'docx', first.id)).data)).includes('Reference: SLTM-   Date'));
   });
-  await ok('"SLTM-REBM-WPE-" (no Excel ref) reads SLTM-REBM-WPE-V1', async () => {
-    const a = make('SLTM-REBM-WPE-');
+  await ok('"SLTM-SME-WPE-" (no Excel ref) reads SLTM-SME-WPE-V1', async () => {
+    const a = make('SLTM-SME-WPE-');
     await setStatus(a.id, 'Sent');
     const cur = (await call('get', `/solution/${a.id}`)).data.proposal;
     await edit(a.id, { ...cur.fields, customer_name: 'Changed' });
-    assert.strictEqual(nameOf(await download(a.id, 'docx')), 'SLTM-REBM-WPE-V1.docx');
+    assert.strictEqual(nameOf(await download(a.id, 'docx')), 'SLTM-SME-WPE-V1.docx');
   });
 
   console.log('Rejected');
   await ok('Draft → Rejected ends in the same box; the proposal is then view-only (409) and final (422)', async () => {
-    const a = make('SLTM-REBM-WPE-10001');
+    const a = make('SLTM-SME-WPE-10001');
     assert.strictEqual((await setStatus(a.id, 'Rejected')).status, 200);
     const h = await history(a.id);
     assert.deepStrictEqual(docs.buildSteps(h).map(s => [s.label, s.event.status]), [['Original', 'Rejected']]);
@@ -226,18 +226,18 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     for (const s of ['Sent', 'Revised', 'Confirmed', 'Completed']) assert.strictEqual((await setStatus(a.id, s)).status, 422, s);
   });
   await ok('Sent → Rejected and Revised → Rejected end in a new box with no label', async () => {
-    const a = make('SLTM-REBM-WPE-10002');
+    const a = make('SLTM-SME-WPE-10002');
     await setStatus(a.id, 'Sent');
     assert.strictEqual((await setStatus(a.id, 'Rejected')).status, 200);
     assert.deepStrictEqual(docs.buildSteps(await history(a.id)).map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['', 'Rejected']]);
-    const b = make('SLTM-REBM-WPE-10003');
+    const b = make('SLTM-SME-WPE-10003');
     await setStatus(b.id, 'Sent'); await setStatus(b.id, 'Revised');
     assert.strictEqual((await setStatus(b.id, 'Rejected')).status, 200);
     assert.deepStrictEqual(docs.buildSteps(await history(b.id)).map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['V1', 'Revised'], ['', 'Rejected']]);
-    assert.strictEqual(nameOf(await download(b.id, 'docx')), 'SLTM-REBM-WPE-10003.docx', 'Rejected prints the base reference');
+    assert.strictEqual(nameOf(await download(b.id, 'docx')), 'SLTM-SME-WPE-10003.docx', 'Rejected prints the base reference');
   });
   await ok('Completed needs the UAT attached when saving (400 without it)', async () => {
-    const b = make('SLTM-REBM-WPE-10005');
+    const b = make('SLTM-SME-WPE-10005');
     await setStatus(b.id, 'Sent'); await setStatus(b.id, 'Confirmed');
     const x = await setStatus(b.id, 'Completed');
     assert.strictEqual(x.status, 400); assert.ok(/uat/.test(x.data.error), x.data.error);

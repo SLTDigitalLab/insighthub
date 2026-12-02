@@ -35,7 +35,7 @@ const headers = { 'x-user-email': EMAIL };
 const wordText = buf => new PizZip(buf).file('word/document.xml').asText().replace(/<[^>]+>/g, '');
 
 (async () => {
-  userService.inviteUser({ email: EMAIL, name: 'DL Tester', section: 'REBM', subSection: 'WPE' });
+  userService.inviteUser({ email: EMAIL, name: 'DL Tester', section: 'SME', subSection: 'WPE' });
   const template = tmplSvc.uploadAndActivate({ buffer: build(), filename: 'dl_template.docx', uploadedBy: 'tester' }).template;
 
   const app = express();
@@ -102,11 +102,11 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
 
   console.log('Solution proposal with a real reference');
   await ok('the reference is in the file name and in the document', async () => {
-    const p = make('SLTM-REBM-WPE-2026-0451');
+    const p = make('SLTM-SME-WPE-2026-0451');
     const r = await get(`/${p.id}/download`, { format: 'docx' });
     assert.strictEqual(r.status, 200);
-    assert.ok(/filename="SLTM-REBM-WPE-2026-0451\.docx"/.test(r.headers['content-disposition']), r.headers['content-disposition']);
-    assert.ok(wordText(Buffer.from(r.data)).includes('Reference: SLTM-REBM-WPE-2026-0451'));
+    assert.ok(/filename="SLTM-SME-WPE-2026-0451\.docx"/.test(r.headers['content-disposition']), r.headers['content-disposition']);
+    assert.ok(wordText(Buffer.from(r.data)).includes('Reference: SLTM-SME-WPE-2026-0451'));
     storage.deleteProposal(p.id);
   });
 

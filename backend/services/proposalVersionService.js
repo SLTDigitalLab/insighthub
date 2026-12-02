@@ -93,7 +93,7 @@ function describeStep(proposal, eventId) {
   return { step, steps, snap, base, ref };
 }
 
-// File name: <document reference>.<ext> (SLTM-REBM-WPE-48213-V2.pdf); a proposal with no usable reference falls back to company + step
+// File name: <document reference>.<ext> (SLTM-SME-WPE-48213-V2.pdf); a proposal with no usable reference falls back to company + step
 function stepFileName(proposal, snap, step, ref, format) {
   // only a clean reference names the file (no label like "PR:", no trailing dash, not the short "-SP" form); otherwise company + step
   const named = docs.fileRef({ refNo: ref, proposalType: proposal.proposalType });

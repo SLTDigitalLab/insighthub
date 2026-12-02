@@ -7,7 +7,7 @@ const SLT_SECTIONS = [
   'Enterprise Medium',
   'Government',
   'Carrier business',
-  'REBM'
+  'SME' // was "REBM" (renamed in Phase 2); stored REBM users are moved to SME when the users are loaded
 ];
 
 const MOBITEL_SECTIONS = [
@@ -15,6 +15,19 @@ const MOBITEL_SECTIONS = [
   'Mobitel LB',
   'Mobitel MB'
 ];
+
+// The SLT section once called "REBM" is now "SME". Users stored with the old name are moved over when the users are loaded, so their
+// new proposals get SLTM-SME-<sub>-... references; proposals already made keep the reference they were given.
+const LEGACY_SME_SECTION = 'REBM';
+function migrateLegacySection(user) {
+  if (!user || typeof user !== 'object') return false;
+  let changed = false;
+  if (user.section === LEGACY_SME_SECTION) { user.section = 'SME'; changed = true; }
+  ['userType', 'department'].forEach(k => {
+    if (typeof user[k] === 'string' && /^REBM - /.test(user[k])) { user[k] = user[k].replace(/^REBM - /, 'SME - '); changed = true; }
+  });
+  return changed;
+}
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -36,6 +49,10 @@ class UserService {
       if (fs.existsSync(USERS_FILE)) {
         const raw = fs.readFileSync(USERS_FILE, 'utf8');
         this.users = JSON.parse(raw);
+        if (Array.isArray(this.users) && this.users.filter(migrateLegacySection).length) {
+          console.log('[UserService] Renamed the REBM section to SME for the stored users.');
+          this.saveUsers();
+        }
       } else {
         const defaultTemplate = path.join(__dirname, '..', 'data', 'users.default.json');
         if (fs.existsSync(defaultTemplate)) {
@@ -111,12 +128,12 @@ class UserService {
     const sub = String(subSection || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{1,20}$/.test(sub)) throw new Error('Sub-section must be 1-20 letters or digits.');
     const hierarchy = this.formatUserHierarchy({ section, subSection: sub, designation: user.designation });
-    if (!['Enterprise Large', 'Enterprise Medium', 'Government', 'Carrier business', 'REBM'].includes(hierarchy.section)) throw new Error('Unknown section.');
+    if (!['Enterprise Large', 'Enterprise Medium', 'Government', 'Carrier business', 'SME'].includes(hierarchy.section)) throw new Error('Unknown section.');
     user.section = hierarchy.section;
     user.subSection = hierarchy.subSection;
     user.department = hierarchy.department;
     user.userType = hierarchy.userType;
-    user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : '';
+    user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : '';
     this.saveUsers();
     return user;
   }
@@ -164,14 +181,15 @@ class UserService {
    */
   formatUserHierarchy({ company, section, subSection, designation, userType, rebmArea }) {
     const validSections = [...SLT_SECTIONS, ...MOBITEL_SECTIONS];
+    if (section === LEGACY_SME_SECTION) section = 'SME'; // an old client / record still sending "REBM"
     const isMobitel = company === 'Mobitel' || (section && MOBITEL_SECTIONS.includes(section));
     const resolvedSection = validSections.includes(section)
       ? section
       : (isMobitel ? 'Mobitel SME' : 'Enterprise Large');
 
-    // Every section can carry a sub-section (stored uppercase, it is part of the proposal reference number); REBM keeps its WPC1 default
+    // Every section can carry a sub-section (stored uppercase, it is part of the proposal reference number); SME keeps its WPC1 default
     let resolvedSubSection = String(subSection || rebmArea || '').trim().toUpperCase();
-    if (resolvedSection === 'REBM' && !resolvedSubSection) resolvedSubSection = 'WPC1';
+    if (resolvedSection === 'SME' && !resolvedSubSection) resolvedSubSection = 'WPC1';
 
     const resolvedDesignation = (designation && designation.toLowerCase().includes('section'))
       ? 'Section Manager'
@@ -180,9 +198,9 @@ class UserService {
     let compositeUserType = '';
     let department = '';
 
-    if (!isMobitel && resolvedSection === 'REBM') {
-      compositeUserType = `REBM - ${resolvedSubSection} (${resolvedDesignation})`;
-      department = `REBM - ${resolvedSubSection}`;
+    if (!isMobitel && resolvedSection === 'SME') {
+      compositeUserType = `SME - ${resolvedSubSection} (${resolvedDesignation})`;
+      department = `SME - ${resolvedSubSection}`;
     } else {
       compositeUserType = `${resolvedSection} (${resolvedDesignation})`;
       department = resolvedSection;
@@ -225,7 +243,7 @@ class UserService {
 
     const hierarchy = this.formatUserHierarchy({
       company: detectedCompany,
-      section: section || (userType && userType.includes('REBM') ? 'REBM' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
+      section: section || (userType && /^(REBM|SME) - /.test(userType) ? 'SME' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
       subSection: subSection || rebmArea,
       designation: designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
       userType,
@@ -243,7 +261,7 @@ class UserService {
       user.designation = hierarchy.designation;
       user.userType = hierarchy.userType;
       user.department = hierarchy.department;
-      user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : ''; // REBM area only
+      user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : ''; // SME area only
       user.serviceNumber = serviceNumber?.trim() || user.serviceNumber || '';
       user.mobileNumber = mobileNumber?.trim() || user.mobileNumber || '';
       user.role = role || user.role || 'user';
@@ -266,7 +284,7 @@ class UserService {
       designation: hierarchy.designation,
       userType: hierarchy.userType,
       department: hierarchy.department,
-      rebmArea: hierarchy.section === 'REBM' ? hierarchy.subSection : '',
+      rebmArea: hierarchy.section === 'SME' ? hierarchy.subSection : '',
       serviceNumber: serviceNumber?.trim() || '',
       mobileNumber: mobileNumber?.trim() || '',
       status: 'approved',
@@ -311,7 +329,7 @@ class UserService {
 
     const hierarchy = this.formatUserHierarchy({
       company: detectedCompany,
-      section: section || (userType && userType.includes('REBM') ? 'REBM' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
+      section: section || (userType && /^(REBM|SME) - /.test(userType) ? 'SME' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
       subSection: subSection || rebmArea,
       designation: designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
       userType,
@@ -330,7 +348,7 @@ class UserService {
       user.designation = hierarchy.designation;
       user.userType = hierarchy.userType;
       user.department = hierarchy.department;
-      user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : ''; // REBM area only
+      user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : ''; // SME area only
       user.serviceNumber = serviceNumber?.trim() || user.serviceNumber || '';
       user.mobileNumber = mobileNumber?.trim() || user.mobileNumber || '';
       user.note = note?.trim() || '';
@@ -352,7 +370,7 @@ class UserService {
       designation: hierarchy.designation,
       userType: hierarchy.userType,
       department: hierarchy.department,
-      rebmArea: hierarchy.section === 'REBM' ? hierarchy.subSection : '',
+      rebmArea: hierarchy.section === 'SME' ? hierarchy.subSection : '',
       serviceNumber: serviceNumber?.trim() || '',
       mobileNumber: mobileNumber?.trim() || '',
       note: note?.trim() || '',

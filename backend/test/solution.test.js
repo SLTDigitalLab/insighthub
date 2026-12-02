@@ -379,7 +379,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     });
     let firstRef;
     const userService = require('../services/userService');
-    userService.inviteUser({ email: 'tester@example.com', name: 'Tester', section: 'REBM', subSection: 'WPE' });
+    userService.inviteUser({ email: 'tester@example.com', name: 'Tester', section: 'SME', subSection: 'WPE' });
     await ok('a user without section / sub-section never blocks the proposal: the agent is asked without a reference request and the reference stays empty', async () => {
       agentCalls = [];
       agentAnswer = p => ({ values: { customer_name: 'NoSec' }, missing: [], meta: { customerName: 'NoSec' }, ...(p.refNo ? { refNo: p.refNo } : {}) });
@@ -395,7 +395,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       agentAnswer = new Error('connect ECONNREFUSED');
       await assert.rejects(solution.extract({ uploadId: upload.uploadId, sheetName: first, user }), e => e.retry === true && /could not be reached/.test(e.message));
       assert.ok(fs.existsSync(path.join(process.env.DATA_DIR, 'solution_pending', `${upload.uploadId}.json`)), 'upload kept');
-      firstRef = 'SLTM-REBM-WPE-70793142';
+      firstRef = 'SLTM-SME-WPE-70793142';
     });
     await ok('invalid agent JSON gives a clear error and keeps the upload', async () => {
       agentAnswer = { error: 'invalid_ai_output' };
@@ -414,10 +414,10 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       assert.ok(agentCalls[agentCalls.length - 1].payload.grid.cells.length > 0);
       assert.ok(!fs.existsSync(path.join(process.env.DATA_DIR, 'solution_pending', `${upload.uploadId}.xlsx`)));
       const sent = agentCalls[agentCalls.length - 1].payload;
-      assert.deepStrictEqual(sent.refRequest, { type: 'solution', section: 'REBM', subSection: 'WPE' });
+      assert.deepStrictEqual(sent.refRequest, { type: 'solution', section: 'SME', subSection: 'WPE' });
       assert.strictEqual(sent.refNo, undefined, 'the backend does not make up a reference number');
     });
-    await ok('a duplicate, missing, unreadable or malformed reference never blocks: the proposal is saved with the short reference SLTM-REBM-WPE-', async () => {
+    await ok('a duplicate, missing, unreadable or malformed reference never blocks: the proposal is saved with the short reference SLTM-SME-WPE-', async () => {
       const cases = [
         ['duplicate', p => ({ values: { customer_name: 'Dup' }, missing: [], refNo: firstRef.toLowerCase(), meta: { customerName: 'Dup' } })],
         ['excel_ref_not_found', p => (p.refNo ? { values: { customer_name: 'NoRef' }, missing: [], refNo: p.refNo, meta: { customerName: 'NoRef' } } : { error: 'excel_ref_not_found' })],
@@ -428,7 +428,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
         const up2 = solution.createUpload({ buffer: buf, filename: 'qd.xlsx', email: 'tester@example.com' });
         agentAnswer = answer;
         const r = await solution.extract({ uploadId: up2.uploadId, sheetName: first, user });
-        assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-', label);
+        assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-', label);
 
         assert.ok(!JSON.stringify(r.proposal.fields).includes('NOREF'), label);
         storage.deleteProposal(r.proposal.id);
@@ -445,30 +445,30 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     await ok('a quotation ref with a label ("PR: 2026/0451") gives SLTM-<section>-<sub-section>-2026-0451, also in the reference placeholder', async () => {
       // the AI also wrote the label into the template's reference tag: it is overwritten with the built reference
       const r = await refCase({ values: { customer_name: 'Lbl', ref_no: 'PR:' }, missing: [], quotationRef: 'PR: 2026/0451', meta: { customerName: 'Lbl' } });
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-2026-0451');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-2026-0451');
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-2026-0451');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-2026-0451');
       assert.ok(!r.refNote);
     });
-    await ok('a workflow that returns only a finished refNo built from a label ("SLTM-REBM-WPE-PR:") never prints "PR:"', async () => {
-      const r = await refCase({ values: { customer_name: 'Lbl', ref_no: 'PR:' }, missing: [], refNo: 'SLTM-REBM-WPE-PR:', meta: { customerName: 'Lbl' } });
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-');
+    await ok('a workflow that returns only a finished refNo built from a label ("SLTM-SME-WPE-PR:") never prints "PR:"', async () => {
+      const r = await refCase({ values: { customer_name: 'Lbl', ref_no: 'PR:' }, missing: [], refNo: 'SLTM-SME-WPE-PR:', meta: { customerName: 'Lbl' } });
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-');
       assert.ok(!JSON.stringify(r.proposal.fields).includes('PR:'));
     });
-    await ok('a label only ("PR:") gives SLTM-REBM-WPE- (the Excel part stays empty)', async () => {
+    await ok('a label only ("PR:") gives SLTM-SME-WPE- (the Excel part stays empty)', async () => {
       const r = await refCase({ values: { customer_name: 'Lbl', ref_no: 'PR:' }, missing: [], quotationRef: 'PR:', meta: { customerName: 'Lbl' } });
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-');
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-');
 
     });
-    await ok('no quotation ref gives SLTM-REBM-WPE- in the reference and in the placeholder', async () => {
+    await ok('no quotation ref gives SLTM-SME-WPE- in the reference and in the placeholder', async () => {
       const r = await refCase({ values: { customer_name: 'NoQ', ref_no: 'PR:' }, missing: [], meta: { customerName: 'NoQ' } });
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-');
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-');
     });
     await ok('a user with no section or sub-section gets exactly "SLTM-" (no refRequest, no test fallback)', async () => {
-      for (const [email, patch] of [['nosub@example.com', { section: 'REBM', subSection: '', rebmArea: '' }], ['nosec@example.com', { section: '', subSection: 'WPE', rebmArea: '' }]]) {
-        userService.inviteUser({ email, name: 'Partial', section: 'REBM', subSection: 'WPE' });
+      for (const [email, patch] of [['nosub@example.com', { section: 'SME', subSection: '', rebmArea: '' }], ['nosec@example.com', { section: '', subSection: 'WPE', rebmArea: '' }]]) {
+        userService.inviteUser({ email, name: 'Partial', section: 'SME', subSection: 'WPE' });
         Object.assign(userService.getUserByEmail(email), patch);
         agentCalls = [];
         const r = await refCase({ values: { customer_name: 'Part', ref_no: 'PR:' }, missing: [], quotationRef: '2026/0451', refNo: undefined, meta: { customerName: 'Part' } }, { name: 'Partial', email });
@@ -481,19 +481,19 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       const refSvc = require('../services/refService');
       const cases = [['PR: 2026/0451', '2026-0451'], ['pr -  77', '77'], ['Ref: AB 12', 'AB-12'], ['Ref No: X/9', 'X-9'], ['Quotation No: Q-5', 'Q-5'], ['QUOTE #55', '55'], ['PR:', ''], ['Ref No:', ''], ['', ''], [null, ''], ['a*b?c', 'abc']];
       cases.forEach(([raw, want]) => assert.strictEqual(refSvc.cleanQuotationRef(raw), want, String(raw)));
-      assert.strictEqual(refSvc.buildSolutionRef('REBM', 'WPE', 'PR: 2026/0451'), 'SLTM-REBM-WPE-2026-0451');
-      assert.strictEqual(refSvc.buildSolutionRef('REBM', 'WPE', 'PR:'), 'SLTM-REBM-WPE-');
+      assert.strictEqual(refSvc.buildSolutionRef('SME', 'WPE', 'PR: 2026/0451'), 'SLTM-SME-WPE-2026-0451');
+      assert.strictEqual(refSvc.buildSolutionRef('SME', 'WPE', 'PR:'), 'SLTM-SME-WPE-');
       assert.strictEqual(refSvc.buildSolutionRef('', 'WPE', '1'), 'SLTM-');
-      assert.strictEqual(refSvc.buildSolutionRef('REBM', '', '1'), 'SLTM-');
-      ['SLTM-REBM-WPE-PR:', 'SLTM-REBM-', 'PR:', 'SLT-REBM-WPE-1', 'SLTM-rebm-WPE-1', 'SLTM-REBM-WPE-1 2'].forEach(bad => assert.strictEqual(refSvc.sanitizeSolutionRef(bad), '', bad));
-      ['SLTM-', 'SLTM-REBM-WPE-', 'SLTM-REBM-WPE-2026-0451'].forEach(good => assert.strictEqual(refSvc.sanitizeSolutionRef(good), good, good));
-      assert.strictEqual(refSvc.safeSolutionRef({ section: 'rebm', subSection: 'wpe' }, 'PR:'), 'SLTM-REBM-WPE-');
+      assert.strictEqual(refSvc.buildSolutionRef('SME', '', '1'), 'SLTM-');
+      ['SLTM-SME-WPE-PR:', 'SLTM-SME-', 'PR:', 'SLT-SME-WPE-1', 'SLTM-rebm-WPE-1', 'SLTM-SME-WPE-1 2'].forEach(bad => assert.strictEqual(refSvc.sanitizeSolutionRef(bad), '', bad));
+      ['SLTM-', 'SLTM-SME-WPE-', 'SLTM-SME-WPE-2026-0451'].forEach(good => assert.strictEqual(refSvc.sanitizeSolutionRef(good), good, good));
+      assert.strictEqual(refSvc.safeSolutionRef({ section: 'sme', subSection: 'wpe' }, 'PR:'), 'SLTM-SME-WPE-');
       assert.strictEqual(refSvc.safeSolutionRef({}, 'PR: 5'), 'SLTM-');
-      assert.strictEqual(refSvc.sanitizeSolutionRef('SLTM-REBM-WPE-2026-0451'), 'SLTM-REBM-WPE-2026-0451');
+      assert.strictEqual(refSvc.sanitizeSolutionRef('SLTM-SME-WPE-2026-0451'), 'SLTM-SME-WPE-2026-0451');
     });
     // ---- the three solution reference forms; the reference never blocks; Word / PDF; Save / Regenerate ----
     const refSvc2 = require('../services/refService');
-    userService.inviteUser({ email: 'admin-sol@example.com', name: 'Admin', section: 'REBM', subSection: 'WPE' });
+    userService.inviteUser({ email: 'admin-sol@example.com', name: 'Admin', section: 'SME', subSection: 'WPE' });
     Object.assign(userService.getUserByEmail('admin-sol@example.com'), { section: '', subSection: '', rebmArea: '' });
     const express = require('express');
     const http = require('http');
@@ -527,32 +527,32 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     };
     const sec = { name: 'Tester', email: 'tester@example.com' };
     const admin = { name: 'Admin', email: 'admin-sol@example.com' };
-    await ok('(a) user + Excel ref: SLTM-REBM-WPE-<ref>; Word and PDF work', async () => {
+    await ok('(a) user + Excel ref: SLTM-SME-WPE-<ref>; Word and PDF work', async () => {
       const r = await make({ quotationRef: 'PR: 2026/0451' }, sec, 'FormA');
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-2026-0451');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-2026-0451');
-      await downloads(r, 'FormA', 'SLTM-REBM-WPE-2026-0451');
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-2026-0451');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-2026-0451');
+      await downloads(r, 'FormA', 'SLTM-SME-WPE-2026-0451');
       storage.deleteProposal(r.proposal.id);
     });
-    await ok('(b) user + no usable Excel ref: SLTM-REBM-WPE-; Word and PDF work; Save and Regenerate keep it; a typed reference is kept', async () => {
-      const r = await make({ quotationRef: 'PR:', refNo: 'SLTM-REBM-WPE-PR:' }, sec, 'FormB');
-      assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-REBM-WPE-');
-      await downloads(r, 'FormB', 'SLTM-REBM-WPE-');
+    await ok('(b) user + no usable Excel ref: SLTM-SME-WPE-; Word and PDF work; Save and Regenerate keep it; a typed reference is kept', async () => {
+      const r = await make({ quotationRef: 'PR:', refNo: 'SLTM-SME-WPE-PR:' }, sec, 'FormB');
+      assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(r.proposal.fields.ref_no, 'SLTM-SME-WPE-');
+      await downloads(r, 'FormB', 'SLTM-SME-WPE-');
       const id = r.proposal.id;
       // Save keeps the reference; what the user typed in the field is kept
       let saved = solution.saveFields(id, { fields: { ...r.proposal.fields, customer_name: 'Edited' }, companyName: 'FormB' }, 'tester@example.com');
-      assert.strictEqual(saved.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(saved.fields.ref_no, 'SLTM-REBM-WPE-');
+      assert.strictEqual(saved.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(saved.fields.ref_no, 'SLTM-SME-WPE-');
       saved = solution.saveFields(id, { fields: { ...saved.fields, ref_no: 'MY-OWN-REF-9' }, companyName: 'FormB' }, 'tester@example.com');
       assert.strictEqual(saved.fields.ref_no, 'MY-OWN-REF-9');
-      assert.strictEqual(saved.refNo, 'SLTM-REBM-WPE-');
+      assert.strictEqual(saved.refNo, 'SLTM-SME-WPE-');
       assert.ok(wordText(Buffer.from((await apiGet(`/${id}/download`, { format: 'docx' })).data)).includes('Reference: MY-OWN-REF-9'), 'the typed reference is printed');
       // Regenerate keeps the stored reference even if the agent now finds a quotation ref
       agentAnswer = { values: { customer_name: 'Again', ref_no: 'PR:' }, missing: [], quotationRef: '777', meta: { customerName: 'Again' } };
       const regen = await solution.regenerate(id, sec);
-      assert.strictEqual(regen.proposal.refNo, 'SLTM-REBM-WPE-');
-      assert.strictEqual(regen.proposal.fields.ref_no, 'SLTM-REBM-WPE-');
+      assert.strictEqual(regen.proposal.refNo, 'SLTM-SME-WPE-');
+      assert.strictEqual(regen.proposal.fields.ref_no, 'SLTM-SME-WPE-');
       assert.strictEqual((await apiGet(`/${id}/download`, { format: 'pdf' })).status, 200);
       storage.deleteProposal(id);
     });
@@ -571,8 +571,8 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       refSvc2.buildSolutionRef = () => { throw new Error('boom'); };
       try {
         const r = await make({ quotationRef: '2026/0451' }, sec, 'Throws');
-        assert.strictEqual(r.proposal.refNo, 'SLTM-REBM-WPE-', 'section known: SLTM-SEC-SUB-');
-        await downloads(r, 'Throws', 'SLTM-REBM-WPE-');
+        assert.strictEqual(r.proposal.refNo, 'SLTM-SME-WPE-', 'section known: SLTM-SEC-SUB-');
+        await downloads(r, 'Throws', 'SLTM-SME-WPE-');
         const r2 = await make({ quotationRef: '2026/0451' }, admin, 'Throws2');
         assert.strictEqual(r2.proposal.refNo, 'SLTM-');
         await downloads(r2, 'Throws2', 'SLTM-');
@@ -587,7 +587,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     await ok('invalid agent output is retried once; a network error is not; the tags the agent names are remembered with the template', async () => {
       const second = solution.createUpload({ buffer: buf, filename: 'q2.xlsx', email: 'tester@example.com' });
       agentCalls = [];
-      agentAnswer = [{ error: 'invalid_ai_output' }, { values: { customer_name: 'ACME' }, missing: [], userSource: [{ tag: 'am_name', field: 'name' }, { tag: 'am_phone', field: 'phone' }], refNo: 'SLTM-REBM-WPE-Q2', meta: { customerName: 'ACME' } }];
+      agentAnswer = [{ error: 'invalid_ai_output' }, { values: { customer_name: 'ACME' }, missing: [], userSource: [{ tag: 'am_name', field: 'name' }, { tag: 'am_phone', field: 'phone' }], refNo: 'SLTM-SME-WPE-Q2', meta: { customerName: 'ACME' } }];
       const r = await solution.extract({ uploadId: second.uploadId, sheetName: first, user: { name: 'Tester', email: 'tester@example.com' } });
       assert.strictEqual(agentCalls.length, 2, 'one retry');
       assert.strictEqual(r.proposal.fields.am_name, 'Tester');
@@ -599,14 +599,14 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       await assert.rejects(solution.extract({ uploadId: third.uploadId, sheetName: first, user }), /could not be reached/);
       assert.strictEqual(agentCalls.length, 1, 'no retry for a network error');
       // a later run where the agent forgets the tags still fills them from the stored list
-      agentAnswer = { values: { customer_name: 'ACME' }, missing: [], refNo: 'SLTM-REBM-WPE-Q3', meta: { customerName: 'ACME' } };
+      agentAnswer = { values: { customer_name: 'ACME' }, missing: [], refNo: 'SLTM-SME-WPE-Q3', meta: { customerName: 'ACME' } };
       const r3 = await solution.extract({ uploadId: third.uploadId, sheetName: first, user: { name: 'Tester', email: 'tester@example.com' } });
       assert.strictEqual(r3.proposal.fields.am_name, 'Tester');
       assert.ok(r3.userMissing.some(u => u.tag === 'am_phone'));
       storage.deleteProposal(r3.proposal.refNo);
     });
     await ok('Regenerate reruns the agent on the stored Excel and sheet: same reference number, new values, customer name kept', async () => {
-      agentAnswer = { values: { customer_name: 'First', boq_rows: [{ item_description: 'Old', qty: '1' }] }, missing: [], refNo: 'SLTM-REBM-WPE-Q4', meta: { customerName: 'First Co' } };
+      agentAnswer = { values: { customer_name: 'First', boq_rows: [{ item_description: 'Old', qty: '1' }] }, missing: [], refNo: 'SLTM-SME-WPE-Q4', meta: { customerName: 'First Co' } };
       const up4 = solution.createUpload({ buffer: buf, filename: 'q4.xlsx', email: 'tester@example.com' });
       const made = await solution.extract({ uploadId: up4.uploadId, sheetName: first, user: { name: 'Tester', email: 'tester@example.com' } });
       const ref = made.proposal.refNo;
