@@ -431,7 +431,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     const viewOnly = isFinalStatus(proposal.status); // Confirmed / Completed: opened from the archive with View
     body = (
       <div>
-        {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.refNo || proposal.id)}`)} />}
+        {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.id)}`)} />}
         {/* Narrow screens: switch between the form and the preview, as on the product screen */}
         <div className="proposal-mobile-tab-toggle">
           {[['editor', 'Edit Form'], ['preview', 'Live Preview']].map(([k, text]) => (

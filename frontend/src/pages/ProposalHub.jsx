@@ -59,7 +59,7 @@ export default function ProposalHub() {
   const [selectedProposal, setSelectedProposal] = useState(null);
   const [exportingId, setExportingId] = useState(null);
   const [viewOnly, setViewOnly] = useState(false); // a Confirmed / Completed product proposal opened with View
-  const [expandedRef, setExpandedRef] = useState(searchParams.get('expand') || null); // refNo of the archive row whose version/status panel is open (one at a time)
+  const [expandedRef, setExpandedRef] = useState(searchParams.get('expand') || null); // id of the archive row whose version/status panel is open (one at a time; refs like "SLTM-" are not unique)
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -910,23 +910,23 @@ export default function ProposalHub() {
                             )}
 
                             <button
-                              onClick={() => setExpandedRef(prev => (prev === (item.refNo || item.id) ? null : (item.refNo || item.id)))}
-                              aria-expanded={expandedRef === (item.refNo || item.id)}
+                              onClick={() => setExpandedRef(prev => (prev === item.id ? null : item.id))}
+                              aria-expanded={expandedRef === item.id}
                               aria-controls={`proposal-panel-${item.id}`}
-                              title={expandedRef === (item.refNo || item.id) ? 'Hide version history' : 'Show version history & status'}
-                              aria-label={expandedRef === (item.refNo || item.id) ? 'Hide version history' : 'Show version history and status'}
+                              title={expandedRef === item.id ? 'Hide version history' : 'Show version history & status'}
+                              aria-label={expandedRef === item.id ? 'Hide version history' : 'Show version history and status'}
                               style={{ padding: '5px 8px', borderRadius: 6, background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                             >
-                              <ChevronDown size={13} style={{ transition: 'transform 0.2s ease', transform: expandedRef === (item.refNo || item.id) ? 'rotate(180deg)' : 'none' }} />
+                              <ChevronDown size={13} style={{ transition: 'transform 0.2s ease', transform: expandedRef === item.id ? 'rotate(180deg)' : 'none' }} />
                             </button>
                           </div>
                         </td>
                       </tr>
-                      {expandedRef === (item.refNo || item.id) && (
+                      {expandedRef === item.id && (
                         <tr id={`proposal-panel-${item.id}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
                           <td colSpan={7} style={{ padding: 0 }}>
                             <div style={{ width: 0, minWidth: '100%' }}>
-                              <ProposalStatusPanel key={item.refNo || item.id} proposal={item} userEmail={userEmail} onChanged={handleStatusChanged} onEdit={() => handleEditProposal(item)} showToast={showToast} />
+                              <ProposalStatusPanel key={item.id} proposal={item} userEmail={userEmail} onChanged={handleStatusChanged} onEdit={() => handleEditProposal(item)} showToast={showToast} />
                             </div>
                           </td>
                         </tr>
