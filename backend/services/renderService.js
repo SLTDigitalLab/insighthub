@@ -45,8 +45,8 @@ function composeBlocks(binding, fields) {
     case 'requirements':
       return asRows(fields.requirements).flatMap((r, i) => [{ title: wording.itemTitle(i + 1, trimmed(r.title)) }, { text: trimmed(r.text) }]);
     case 'about':
+      // only the recommended products: the paragraph describing the customer's company is no longer printed (Phase 2)
       return [
-        { text: f('aboutDescription') },
         ...asRows(fields.recommendations).filter(r => PRODUCT_BY_ID[r.id]).flatMap((r, i) => [
           { title: `${wording.itemTitle(i + 1, PRODUCT_BY_ID[r.id].name)}${r.highPriority ? PRIORITY_SUFFIX : ''}` },
           { text: trimmed(r.reason) },

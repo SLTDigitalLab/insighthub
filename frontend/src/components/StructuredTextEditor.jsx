@@ -26,7 +26,7 @@ export function toStructured(value) {
 }
 
 // extra: something that belongs to this section and is shown right under its heading, above the introduction (the customer logo)
-export default function StructuredTextEditor({ label, value, onChange, introLabel = 'Introduction', itemName = 'item', warn = null, extra = null, removable = false }) {
+export default function StructuredTextEditor({ label, value, onChange, introLabel = 'Introduction', itemName = 'item', warn = null, extra = null, removable = false, hideIntroWithItems = false }) {
   const v = toStructured(value);
   const set = (next) => onChange({ intro: next.intro, items: next.items, ...(next.removed ? { removed: true } : {}) });
   if (v.removed) {
@@ -58,8 +58,11 @@ export default function StructuredTextEditor({ label, value, onChange, introLabe
         )}
       </div>
       {extra}
-      <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#64748b', marginBottom: 3 }}>{introLabel}</label>
-      <textarea rows={4} value={v.intro} style={input} onChange={e => set({ ...v, intro: e.target.value })} />
+      {/* the "about" block prints no introduction once it has items (server: structuredTextService.forPrint), so none is offered */}
+      {!(hideIntroWithItems && v.items.length > 0) && <>
+        <label style={{ display: 'block', fontSize: '0.74rem', fontWeight: 600, color: '#64748b', marginBottom: 3 }}>{introLabel}</label>
+        <textarea rows={4} value={v.intro} style={input} onChange={e => set({ ...v, intro: e.target.value })} />
+      </>}
       {warn && <div style={{ fontSize: '0.74rem', color: '#b45309', marginTop: 2 }}>{warn}</div>}
       <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
         {v.items.length === 0 && <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>No {itemName}s yet.</div>}

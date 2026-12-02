@@ -572,7 +572,7 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
   };
   const NAMES = productIds.map(id => PRODUCTS.find(p => p.id === id).name);
 
-  await ok('generation asks the Product flow for the product parts: About = intro + recommended products, Proposed Solution = the selected products, diagrams on', async () => {
+  await ok('generation asks the Product flow for the product parts: About = recommended products only (no company description), Proposed Solution = the selected products, diagrams on', async () => {
     const before = v2Sent.length;
     aiQueue.push(p => { const a = stubAnswer(p); a.values[Object.keys(a.values).find(k => /requirementsXml/i.test(k))] = 'The proposed solution is a quoted smart board package.\n\n' + NAMES[0].split(' (')[0] + ' is described here by the workflow.'; return JSON.stringify(a); });
     const r = await upload2('rep@example.com', 'PARTS1');
@@ -580,7 +580,7 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.strictEqual(v2Sent[v2Sent.length - 1].company.name, CUSTOMER);
     assert.deepStrictEqual(v2Sent[v2Sent.length - 1].products.map(p => p.id), productIds);
     const f = r.proposal.fields;
-    assert.strictEqual(f.aboutXml.intro, `ABOUT ${CUSTOMER}`);
+    assert.strictEqual(f.aboutXml.intro, '', 'the company description is no longer part of About (Phase 2)');
     assert.deepStrictEqual(f.aboutXml.items.map(i => i.title), [`${NAMES[0]} — High priority`, 'Managed Firewall']);
     assert.deepStrictEqual(f.aboutXml.items.map(i => i.text), ['REASON A', 'REASON B']);
     assert.deepStrictEqual(f.requirementsXml.items.map(i => i.title), NAMES, 'the selected products');
@@ -625,7 +625,7 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     const prev = await http2('post', '/product-solution/export', { fields: f, templateId: p.templateId, companyName: p.companyName, format: 'docx', id: p.id });
     assert.strictEqual(prev.status, 200);
     let paras = paragraphsOf(docXml(bodyOf(prev)));
-    assert.ok(paras.includes('MY OWN INTRO') && paras.includes('MY SOLUTION TEXT') && paras.some(x => x.includes('MY PROJECT SCOPE')));
+    assert.ok(!paras.includes('MY OWN INTRO') && paras.includes('first, edited') && paras.includes('MY SOLUTION TEXT') && paras.some(x => x.includes('MY PROJECT SCOPE')));
     assert.ok(!paras.includes('1. ' + NAMES[0]) && paras.includes('1. ' + NAMES[1]), 'the removed product item is not printed, the kept one is');
     assert.ok(paras.indexOf('1. Second thing') >= 0 && paras.indexOf('1. Second thing') < paras.indexOf(`2. ${NAMES[0]}`) && paras.indexOf(`2. ${NAMES[0]}`) < paras.indexOf('3. Added item'), 'items print in the order of the screen, renumbered');
     // Save: a new version, stored as structured text (never XML)
@@ -641,21 +641,21 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.deepStrictEqual(again.proposal.fields.aboutXml, edited.fields.aboutXml);
     assert.ok(again.schema.find(t => t.name === 'aboutXml').editor === 'structured' && again.schema.find(t => t.name === 'requirementsXml').editor === 'structured');
     paras = paragraphsOf(docXml(bodyOf(await download(p.id, 'docx'))));
-    assert.ok(paras.includes('MY OWN INTRO') && paras.includes('first, edited') && paras.some(x => x.includes('MY PROJECT SCOPE')));
+    assert.ok(!paras.includes('MY OWN INTRO') && paras.includes('first, edited') && paras.some(x => x.includes('MY PROJECT SCOPE')));
     assert.strictEqual((await download(p.id, 'pdf')).status, 200);
     // an unchanged Save is not a new version; v1 still has the AI text
     const same = await http2('put', `/product-solution/${p.id}/fields`, { fields: f, companyName: p.companyName });
     assert.strictEqual(pick(same).currentVersion, 2);
     paras = paragraphsOf(docXml(bodyOf(await download(p.id, 'docx', 1))));
-    assert.ok(!paras.includes('MY OWN INTRO') && paras.includes(`ABOUT ${CUSTOMER}`), 'version 1 is the generated text');
+    assert.ok(!paras.includes('first, edited') && !paras.includes(`ABOUT ${CUSTOMER}`), 'version 1 is the generated text');
     paras = paragraphsOf(docXml(bodyOf(await download(p.id, 'docx', 2))));
-    assert.ok(paras.includes('MY OWN INTRO'), 'version 2 is the edit');
+    assert.ok(paras.includes('first, edited'), 'version 2 is the edit');
     // Regenerate replaces the AI text again (the screen warns first); the edit stays in version 2
     const regen = pick(await http2('post', `/product-solution/${p.id}/regenerate`, { user: { name: 'U', email: 'rep@example.com' } }));
-    assert.strictEqual(regen.fields.aboutXml.intro, `ABOUT ${CUSTOMER}`);
+    assert.strictEqual(regen.fields.aboutXml.intro, '');
     assert.strictEqual(regen.currentVersion, 3);
     paras = paragraphsOf(docXml(bodyOf(await download(p.id, 'docx', 2))));
-    assert.ok(paras.includes('MY OWN INTRO'), 'the edited version is still there');
+    assert.ok(paras.includes('first, edited'), 'the edited version is still there');
   });
   await ok('an older proposal whose about / requirements are plain text still opens, edits and prints (the text is the introduction)', async () => {
     const r = await upload2('rep@example.com', 'LEGACY1');

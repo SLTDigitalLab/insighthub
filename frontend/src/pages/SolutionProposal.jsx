@@ -93,7 +93,7 @@ function TagField({ tag, value, path, prefix, onChange, warn, placeholder, above
   }
   if (tag.editor === 'structured') {
     // the "about" / "requirements" blocks: an introduction + items the user can add, remove and move; plain text, never XML
-    return <StructuredTextEditor label={label(tag.name)} value={value} warn={warn[key]} onChange={next => onChange(path, next, key)} itemName="product" extra={above} removable={tag.role === 'about'} />;
+    return <StructuredTextEditor label={label(tag.name)} value={value} warn={warn[key]} onChange={next => onChange(path, next, key)} itemName="product" extra={above} removable={tag.role === 'about'} hideIntroWithItems={tag.role === 'about'} />;
   }
   const w = warn[key];
   if (above) return <div>{above}<TagField tag={tag} value={value} path={path} prefix={prefix} onChange={onChange} warn={warn} placeholder={placeholder} /></div>;

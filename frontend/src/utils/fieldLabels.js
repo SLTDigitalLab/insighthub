@@ -14,7 +14,7 @@ export const LABEL_SETTINGS = {
   },
   // whole names that read better as the heading they print under in the document (the Product flow's shared block names)
   names: {
-    aboutXml: 'About you & how we can help you',
+    aboutXml: 'How we can help you',
     requirementsXml: 'Proposed solution',
   },
   // a last word that only says how the template stores the value

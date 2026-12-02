@@ -112,7 +112,8 @@ async function productSections({ schema, products, productIds, customer, rep, va
     const role = structured.roleOf(tag.name);
     const own = values && values[tag.name];
     const ownText = structured.isStructured(own) ? structured.toPlainText(own) : clean(own);
-    if (role === 'about') out[tag.name] = { intro: clean(f.aboutDescription) || withoutProductText(ownText, products), items: recommended };
+    // the company description is no longer printed (Phase 2): only the recommended products
+    if (role === 'about') out[tag.name] = { intro: recommended.length ? '' : withoutProductText(ownText, products), items: recommended };
     else if (role === 'requirements') out[tag.name] = { intro: withoutProductText(ownText, products), items: selected };
   });
   return out;

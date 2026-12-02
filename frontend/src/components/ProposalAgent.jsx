@@ -923,11 +923,9 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <button style={S.add} onClick={() => addRow('requirements', { id: '', title: '', text: '' })}><Plus size={14} /> Add requirement</button>
           </Section>
 
-          {aboutRemoved ? <RemovedSection title="About you and how we can help you" onRestore={() => setAboutRemoved(false)} /> : (
-          <Section title="About you and how we can help you (page 7)" onRemove={() => setAboutRemoved(true)}>
+          {aboutRemoved ? <RemovedSection title="How we can help you" onRestore={() => setAboutRemoved(false)} /> : (
+          <Section title="How we can help you (page 7)" onRemove={() => setAboutRemoved(true)}>
             {logoHome === 'about' && logoCard}
-            {field('About the business (2–4 sentences)', 'aboutDescription', 5)}
-            <p style={S.meta}>Written only from the business details above. Add facts you know about the customer; nothing is looked up.</p>
             <div style={{ ...S.groupLabel, marginTop: 6 }}>Recommended SLT-MOBITEL products</div>
             {(fields.recommendations || []).map((r, i) => (
               <div key={i} style={S.card}>
@@ -1310,7 +1308,7 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
         {/* Section: About You & How We Can Help (left out when the rep removed it) */}
         {!(fields.removedSections || []).includes('about') && <div id="proposal-sec-about" style={{ padding: '28px 36px', borderBottom: border }}>
           <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 12 }}>
-            ABOUT YOU AND HOW WE CAN HELP YOU
+            HOW WE CAN HELP YOU
           </div>
           {/* Client logo, centred directly above the about text, as {%client_logo} sits above {@aboutXml} in the template */}
           {fields.leadLogo && (
@@ -1318,10 +1316,6 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
               <img src={fields.leadLogo} alt={fields.companyName} style={{ maxWidth: '30%', height: 'auto', objectFit: 'contain' }} onError={(e) => { e.target.style.display = 'none'; }} />
             </div>
           )}
-          <p style={{ fontSize: '0.88rem', lineHeight: 1.6, color: '#334155', margin: '0 0 16px' }}>
-            {fields.aboutDescription || ''}
-          </p>
-
           <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
             Recommended SLT-MOBITEL Products for Your Operations:
           </div>

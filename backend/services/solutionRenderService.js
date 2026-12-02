@@ -40,7 +40,7 @@ function dataFor(tags, values, inLoop = false) {
       data[tag.name] = rows.map(row => ({ ...dataFor(tag.children, row, true), [GROUP_FLAG]: row[GROUP_FLAG] === true }));
     } else if (tag.type === 'rawXml') {
       // a structured block (introduction + items) is turned into paragraphs here, from its text; plain text prints as it always did
-      data[tag.name] = structured.isStructured(v) ? structured.toXml(v) : textToOoxml(v);
+      data[tag.name] = structured.isStructured(v) ? structured.toXml(structured.forPrint(tag.name, v)) : textToOoxml(v);
     } else {
       data[tag.name] = formatMoney(v, !inLoop);
     }
