@@ -883,9 +883,9 @@ export default function ProposalHub() {
                             
                             <button
                               onClick={() => handleExportSavedProposal(item, 'docx')}
-                              disabled={exportingId === `${item.id}-docx`}
-                              title="Download Word (.docx)"
-                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
+                              disabled={rowActionOf(item) === 'View' || exportingId === `${item.id}-docx`}
+                              title={rowActionOf(item) === 'View' ? 'Word download is not available for Confirmed / Completed proposals' : 'Download Word (.docx)'}
+                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: rowActionOf(item) === 'View' ? 'not-allowed' : 'pointer', opacity: rowActionOf(item) === 'View' ? 0.45 : 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
                             >
                               {exportingId === `${item.id}-docx` ? <RefreshCw size={12} className="spin" /> : <Download size={12} />} Word
                             </button>
