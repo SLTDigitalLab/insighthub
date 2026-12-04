@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 // React hooks for state, effects, memoised lists and DOM refs
 import axios from 'axios';
+import { useBlocker } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 // Same HTTP client as the rest of InsightHub
 import { Search, Building2, MapPin, Star, Download, ChevronDown, ChevronRight, ArrowLeft, Loader2, FileText, Plus, Trash2, Sparkles, X, RefreshCw, Upload, Save } from 'lucide-react';
 import { saveProposalFields, downloadProposalStepFile } from '../api';
 import ViewOnlyBanner from './ViewOnlyBanner';
-import { isFinalStatus } from '../utils/proposalSteps';
+import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
 // Same icon library the Dashboard already uses
 import ConfirmModal from './ConfirmModal';
 
@@ -68,12 +70,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   // Read any saved draft session so tab switching or browser sleep never loses in-progress proposal
   const savedSession = useMemo(() => {
     if (mode) return null;
+    try { localStorage.removeItem(ACTIVE_SESSION_KEY); } catch {} // the copy older versions kept forever in localStorage
     try {
-      const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+      const raw = sessionStorage.getItem(ACTIVE_SESSION_KEY);
       const session = raw ? JSON.parse(raw) : null;
       // A session saved by a different version of the editor (fields without the requirement / investment tables) cannot be opened
       if (session?.fields && !(Array.isArray(session.fields.requirements) && Array.isArray(session.fields.investment))) {
-        localStorage.removeItem(ACTIVE_SESSION_KEY);
+        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
         return null;
       }
       return session;
@@ -109,6 +112,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     if (savedSession?.fields) return savedSession.fields;
     return null;
   });
+  // Id of the proposal generated in this editor (the server saves it on Generate), so its later edits can be saved to it
+  const [generatedId, setGeneratedId] = useState(() => (!initialProposal && savedSession?.generatedId) || '');
+  // The fields as last generated / opened / saved (JSON). The editor has unsaved edits while `fields` differs from it.
+  const savedFieldsRef = useRef(
+    initialProposal?.fields ? JSON.stringify(initialProposal.fields)
+      : (savedSession?.fields ? (savedSession.savedFields ?? JSON.stringify(savedSession.fields)) : null)
+  );
 
   const [refFromSection, setRefFromSection] = useState(() => {
     if (savedSession?.refFromSection !== undefined) return savedSession.refFromSection;
@@ -235,7 +245,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       }
     }
     const enriched = { ...b, leadLogo };
-    setBusiness(enriched); setSelected([]); setFilter(''); setOpenPillars({}); setError(''); setFields(null);
+    setBusiness(enriched); setSelected([]); setFilter(''); setOpenPillars({}); setError(''); setFields(null); setGeneratedId('');
     // Start a fresh proposal for this business
     try {
       const { data } = await axios.get(`${API}/products`, { params: { category: b.category } });
@@ -266,6 +276,8 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       const next = { ...data.fields, ...contactEdits.current, leadLogo: business.leadLogo || data.fields?.leadLogo || '' };
       // Contact values the rep already typed this session win over the regenerated ones
       setFields(next);
+      setGeneratedId(data.proposalId || '');
+      savedFieldsRef.current = JSON.stringify(next); // just generated and saved by the server: nothing unsaved yet
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = '';
       setPreview({ url: '', pages: {}, fields: null }); setPreviewError(''); setJump({ page: 1, n: 0 });
@@ -297,10 +309,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   }
 
   // Saves the edits of a saved proposal. A content change becomes the next version (v1 stays as it was); no change creates nothing.
+  // Where Save changes writes: the proposal opened from Generated Proposals, else the one generated here
+  const saveTarget = (initialProposal && (initialProposal.id || initialProposal.refNo)) || generatedId;
   async function handleSaveChanges() {
     setBusy('save'); setError(''); setSaveMsg('');
     try {
-      const d = await saveProposalFields(initialProposal.id || initialProposal.refNo, fields, user.email);
+      const d = await saveProposalFields(saveTarget, fields, user.email);
+      savedFieldsRef.current = JSON.stringify(fields);
       if (onSaved && d.proposal) onSaved(d.proposal);
       setSaveMsg(d.changed ? `Saved as v${d.currentVersion}` : `No changes to save (still v${d.currentVersion})`);
       setTimeout(() => setSaveMsg(''), 6000);
@@ -382,7 +397,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     }
   }, [business?.category, catalogue.length]);
 
-  // Auto-persist active proposal session to localStorage (prevents loss on tab switch, sleep, or reload)
+  // Auto-persist the active proposal to sessionStorage: survives a reload of this tab, but closing the tab or leaving this page starts blank
   useEffect(() => {
     if (mode) return;
     if (step === 'edit' && fields && business) {
@@ -394,10 +409,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           fields,
           refFromSection,
           contactEdits: contactEdits.current,
+          savedFields: savedFieldsRef.current,
+          generatedId, // so a reload still knows which edits were not saved
           viewMode,
           updatedAt: Date.now()
         };
-        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
       } catch (err) {
         console.warn('[proposalAgent/saveSession]', err);
       }
@@ -409,14 +426,35 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           selected,
           updatedAt: Date.now()
         };
-        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
       } catch {}
     }
-  }, [step, fields, business, selected, refFromSection, viewMode]);
+  }, [step, fields, business, selected, refFromSection, viewMode, generatedId]);
+
+  // Leaving this page (another sidebar item) forgets the draft, so opening Product Proposal again starts blank. A tab switch or sleep does
+  // not unmount the page, and a reload does not run this, so in-progress work is still kept in those cases.
+  useEffect(() => () => {
+    if (mode) return;
+    try { sessionStorage.removeItem(ACTIVE_SESSION_KEY); } catch {}
+  }, []);
+
+  // Unsaved edits: the proposal is open in the editor and differs from what was last generated / opened / saved
+  // (worked out on every render, not memoised: a save changes savedFieldsRef without changing `fields`)
+  const hasUnsavedEdits = !mode && !viewOnly && step === 'edit' && !!fields && JSON.stringify(fields) !== savedFieldsRef.current;
+  // Leaving for another page asks first (a tab of this page, e.g. Generated Proposals, keeps the editor open, so it is not asked)
+  const leaveBlocker = useBlocker(({ currentLocation, nextLocation }) => hasUnsavedEdits && currentLocation.pathname !== nextLocation.pathname);
+  // Closing the tab / browser with unsaved edits shows the browser's own "Leave site?" question
+  useEffect(() => {
+    if (!hasUnsavedEdits) return undefined;
+    const warn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsavedEdits]);
 
   useEffect(() => {
     if (initialProposal && initialProposal.fields) {
       setFields(initialProposal.fields);
+      savedFieldsRef.current = JSON.stringify(initialProposal.fields);
       const b = initialProposal.business || { name: initialProposal.companyName, category: initialProposal.category, address: initialProposal.address };
       setBusiness(b);
       const sel = Array.isArray(initialProposal.products) ? initialProposal.products.map(p => typeof p === 'object' ? p.id : p).filter(Boolean) : [];
@@ -435,9 +473,11 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const executeStartFresh = () => {
     setConfirmFreshOpen(false);
     try {
-      localStorage.removeItem(ACTIVE_SESSION_KEY);
+      sessionStorage.removeItem(ACTIVE_SESSION_KEY);
     } catch {}
     setFields(null);
+    savedFieldsRef.current = null;
+    setGeneratedId('');
     setBusiness(null);
     setSelected([]);
     setFilter('');
@@ -1081,7 +1121,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
               {!previewing && previewStale && <span style={S.meta}>Edits not in preview yet</span>}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {initialProposal && (initialProposal.id || initialProposal.refNo) && !isFinalStatus(initialProposal.status) && ( // Confirmed / Completed: view-only
+              {saveTarget && !(initialProposal && !isEditableStatus(initialProposal.status)) && ( // only Draft / Revised can be saved
                 <>
                   {saveMsg && <span style={S.meta} role="status">{saveMsg}</span>}
                   <button style={S.ghost} disabled={!!busy} onClick={handleSaveChanges} title="Save these edits. A content change creates a new version.">
@@ -1089,7 +1129,9 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
                   </button>
                 </>
               )}
-              <button style={S.ghost} disabled={!!busy} onClick={() => handleExport('docx')}>
+              <button style={S.ghost} disabled={!!busy || !!(viewOnly && initialProposal && wordBlockedFor(initialProposal.status))}
+                title={viewOnly && initialProposal && wordBlockedFor(initialProposal.status) ? 'Word download is not available for Confirmed / Completed proposals' : undefined}
+                onClick={() => handleExport('docx')}>
                 {busy === 'docx' ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Word
               </button>
               <button style={{ ...S.primary, minHeight: 40, padding: '0 16px', background: grad }} disabled={!!busy} onClick={() => handleExport('pdf')}>
@@ -1158,6 +1200,21 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
         onConfirm={executeStartFresh}
         onCancel={() => setConfirmFreshOpen(false)}
       />
+
+      {/* rendered on document.body: the editor may sit in a hidden tab (Generated Proposals) when the user leaves */}
+      {leaveBlocker.state === 'blocked' && createPortal(<ConfirmModal
+        isOpen
+        title="Leave without saving?"
+        message={saveTarget
+          ? 'You have edits on this proposal that are not saved. Click "Save changes" first to keep them, or leave and lose them.'
+          : 'You have edits on this proposal that are not saved. The generated proposal is in Generated Proposals, but the edits made after generating will be lost.'}
+        confirmText="Leave without saving"
+        cancelText="Stay on this page"
+        variant="warning"
+        icon={<Save size={24} color="#d97706" />}
+        onConfirm={() => leaveBlocker.proceed?.()}
+        onCancel={() => leaveBlocker.reset?.()}
+      />, document.body)}
     </div>
   );
 }

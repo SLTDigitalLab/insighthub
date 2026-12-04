@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { createBrowserRouter, createRoutesFromElements, RouterProvider, Route, Navigate, useLocation } from 'react-router-dom';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import BusinessDetail from './pages/BusinessDetail';
@@ -24,83 +24,84 @@ function ProposalsIndex() {
   return <ProposalTypeSelect />;
 }
 
+// A data router (not <BrowserRouter>) so a page can ask before the user leaves it (useBlocker: unsaved proposal edits)
+const router = createBrowserRouter(createRoutesFromElements(
+  <>
+    <Route path="/" element={<Navigate to="/login" replace />} />
+    <Route path="/login" element={<Login />} />
+    <Route path="/request-access" element={<RequestAccess />} />
+    <Route path="/register" element={<Navigate to="/request-access" replace />} />
+    <Route
+      path="/admin"
+      element={
+        <ProtectedRoute requireAdmin={true}>
+          <AdminPortal />
+        </ProtectedRoute>
+      }
+    />
+    <Route path="/approval-action" element={<ApprovalAction />} />
+    <Route
+      path="/dashboard"
+      element={
+        <ProtectedRoute>
+          <Dashboard />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/proposals"
+      element={
+        <ProtectedRoute>
+          <ProposalsIndex />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/proposals/product"
+      element={
+        <ProtectedRoute>
+          <ProposalHub />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/proposals/solution"
+      element={
+        <ProtectedRoute>
+          <SolutionProposal />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/proposals/product-solution"
+      element={
+        <ProtectedRoute>
+          <ProductSolutionProposal />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/search-history"
+      element={
+        <ProtectedRoute>
+          <SearchHistory />
+        </ProtectedRoute>
+      }
+    />
+    <Route
+      path="/business/:companyName"
+      element={
+        <ProtectedRoute>
+          <BusinessDetail />
+        </ProtectedRoute>
+      }
+    />
+    <Route path="*" element={<Navigate to="/login" replace />} />
+  </>
+));
+
 function App() {
-  return (
-    <Router>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/request-access" element={<RequestAccess />} />
-        <Route path="/register" element={<Navigate to="/request-access" replace />} />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute requireAdmin={true}>
-              <AdminPortal />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/approval-action" element={<ApprovalAction />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <Dashboard />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/proposals"
-          element={
-            <ProtectedRoute>
-              <ProposalsIndex />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/proposals/product"
-          element={
-            <ProtectedRoute>
-              <ProposalHub />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/proposals/solution"
-          element={
-            <ProtectedRoute>
-              <SolutionProposal />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/proposals/product-solution"
-          element={
-            <ProtectedRoute>
-              <ProductSolutionProposal />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/search-history"
-          element={
-            <ProtectedRoute>
-              <SearchHistory />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/business/:companyName"
-          element={
-            <ProtectedRoute>
-              <BusinessDetail />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
-    </Router>
-  );
+  return <RouterProvider router={router} />;
 }
 
 export default App;

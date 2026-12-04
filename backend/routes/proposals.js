@@ -208,6 +208,7 @@ router.post('/generate', async (req, res) => {
     const { business, productIds, user, agentContext } = req.body || {};
     const { fields, refFromSection, notes, aiError } = await draftService.generate({ business, productIds, user, agentContext });
     const active = store.getActive();
+    let proposalId = ''; // the stored proposal, so the editor can save later edits to it
     try {
       const saved = proposalStorage.saveProposal({
         refNo: fields.refNo,
@@ -219,11 +220,12 @@ router.post('/generate', async (req, res) => {
         user: user || {},
         products: (productIds || []).map(id => PRODUCT_BY_ID[id]).filter(Boolean).map(({ id, name }) => ({ id, name })),
       });
+      proposalId = saved.id;
       versionSvc.storeVersionFiles(saved.id, 1); // v1's Word file, stored in the background
     } catch (saveErr) {
       console.warn('[proposals/generate] Failed to persist proposal history:', saveErr.message);
     }
-    res.json({ fields, refFromSection, notes, sources: { aiWorkflow: !aiError }, ...(aiError ? { aiError } : {}) });
+    res.json({ fields, refFromSection, notes, ...(proposalId ? { proposalId } : {}), sources: { aiWorkflow: !aiError }, ...(aiError ? { aiError } : {}) });
   } catch (err) {
     console.error('[proposals/generate]', err.message);
     res.status(err.status || 500).json({ error: err.message || 'Failed to build proposal' });
