@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FileText, Layers, ArrowLeft, Upload, FileSpreadsheet, RefreshCw, AlertCircle, AlertTriangle,
-  CheckCircle2, Download, Save, Plus, Trash2, RotateCcw, Info
+  CheckCircle2, Download, Save, Plus, Trash2, RotateCcw, Info, ChevronDown, ChevronRight
 } from 'lucide-react';
 import {
   getSolutionTemplate, uploadSolutionExcel, extractSolutionSheet, getSolutionProposal,
@@ -81,6 +81,50 @@ function saveBlob(blob, fileName) {
   a.href = url; a.download = fileName;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => window.URL.revokeObjectURL(url), 30000);
+}
+
+// ---- Form sections (Phase 2 #8) -------------------------------------------------------------------------------------------
+// The fields are grouped by the Word heading they sit under in the template (tag.section, read from the template's Heading-styled
+// paragraphs), so every template gets its own sections without a tag name written here. Fields before the first heading are the
+// cover and letter. Each section opens and closes like the product editor's sections.
+const COVER_TITLE = 'Cover & letter';
+const CLOSING_TITLE = 'Closing & contact'; // the last block when its heading is a sentence (the sign-off line), not a title
+const decode = t => String(t || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+function sectionTitle(raw) {
+  const t = decode(raw).replace(/\s+/g, ' ').trim();
+  if (!t) return COVER_TITLE;
+  const cased = t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; // "PROPOSED SOLUTION" -> "Proposed solution"
+  return cased.length > 48 ? `${cased.slice(0, 46).trim()}…` : cased;
+}
+// consecutive tags with the same heading form one section, in template order
+function groupSections(schema) {
+  const out = [];
+  schema.forEach(tag => {
+    const key = decode(tag.section || '').trim();
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.tags.push(tag);
+    else out.push({ key, title: sectionTitle(key), tags: [tag] });
+  });
+  const end = out[out.length - 1];
+  if (end && out.length > 1 && /[.!?]$/.test(end.key)) end.title = CLOSING_TITLE;
+  return out;
+}
+// price / check warnings that belong to a section's fields (warn keys are paths such as rows[2].price)
+const warningsIn = (tags, warn) => Object.keys(warn || {}).filter(k => tags.some(t => k === t.name || k.startsWith(`${t.name}[`) || k.startsWith(`${t.name}.`))).length;
+
+const sectionBox = { border: BORDER, borderRadius: 12, padding: 8, marginBottom: 10, background: '#fff' };
+const sectionToggle = { display: 'flex', alignItems: 'center', gap: 8, width: '100%', border: 'none', background: 'transparent', padding: 6, fontWeight: 600, fontSize: '0.92rem', cursor: 'pointer', color: 'var(--text-main, #0f172a)', textAlign: 'left' };
+function FormSection({ title, warnings = 0, open, onToggle, children }) {
+  return (
+    <div style={sectionBox}>
+      <button type="button" style={sectionToggle} onClick={onToggle} aria-expanded={open}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        <span style={{ flex: 1 }}>{title}</span>
+        {warnings > 0 && <span title={`${warnings} field${warnings > 1 ? 's' : ''} to check`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 8px' }}><AlertTriangle size={12} /> {warnings}</span>}
+      </button>
+      {open && <div style={{ padding: '4px 6px 6px' }}>{children}</div>}
+    </div>
+  );
 }
 
 // ---- Dynamic form -----------------------------------------------------------------------------------------------------------
@@ -202,6 +246,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [closedSections, setClosedSections] = useState({}); // section index -> true when collapsed (all open at first)
   const [logoPlace, setLogoPlace] = useState(true);  // the template has a {%client_logo} place
   const [logoField, setLogoField] = useState('');    // the tag whose section the logo place is in (the upload is shown in that section); '' = stands alone
 
@@ -423,6 +468,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     // a template without such a section, or without a logo place at all, gets it on its own at the top of the fields
     // (when the rep removed that section the logo box stands alone at the top instead, so the logo can still be set)
     const logoInSection = schema.some(t => t.name === logoField && t.type !== 'loop') && !(fields[logoField] && fields[logoField].removed === true);
+    const sections = groupSections(schema);
     const hideLogo = flow.templateType === 'solution'; // the Solution proposal has no customer logo box (Product + Solution keeps it)
     const logoNode = (inSection) => hideLogo ? null : (
       <CustomerLogoField logo={logoOf(fields)} place={logoPlace} inSection={inSection}
@@ -462,16 +508,28 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                 {notice.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />} {notice.text}
               </div>
             )}
-            <div style={{ ...card, padding: 16 }}>
-              {!hideLogo && !logoInSection && logoNode(false)}
-              {schema.map(tag => (
-                <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
-                  above={logoInSection && tag.name === logoField ? logoNode(true) : null} />
-              ))}
-              <div style={{ marginTop: 8, paddingTop: 14, borderTop: BORDER }}>
-                <button onClick={startOver} style={ghostBtn}>{flow.startAnother}</button>
+            {!hideLogo && !logoInSection && <div style={{ ...card, padding: 16, marginBottom: 10 }}>{logoNode(false)}</div>}
+            </fieldset>
+            {/* the section toggles stay usable in view-only mode, so they sit outside the disabled fieldsets */}
+            {sections.length > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
+                <button type="button" onClick={() => setClosedSections({})} style={{ ...ghostBtn, padding: '4px 10px', fontSize: '0.78rem' }}>Expand all</button>
+                <button type="button" onClick={() => setClosedSections(Object.fromEntries(sections.map((x, i) => [i, true])))} style={{ ...ghostBtn, padding: '4px 10px', fontSize: '0.78rem' }}>Collapse all</button>
               </div>
-            </div>
+            )}
+            {sections.map((sec, i) => (
+              <FormSection key={`${i}-${sec.key}`} title={sec.title} warnings={warningsIn(sec.tags, warn)} open={!closedSections[i]}
+                onToggle={() => setClosedSections(c => ({ ...c, [i]: !c[i] }))}>
+                <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+                  {sec.tags.map(tag => (
+                    <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
+                      above={logoInSection && tag.name === logoField ? logoNode(true) : null} />
+                  ))}
+                </fieldset>
+              </FormSection>
+            ))}
+            <fieldset disabled={viewOnly} style={{ border: 0, margin: '4px 0 0', padding: 0, minWidth: 0 }}>
+              <button onClick={startOver} style={ghostBtn}>{flow.startAnother}</button>
             </fieldset>
           </div>
           <ConfirmModal
