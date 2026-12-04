@@ -130,7 +130,12 @@ async function runAgent({ grid, schema, rep, refNo, refRequest, today, template 
   // complete reference or "", never a partial one.
   const refVotes = new Map();
   good.forEach(r => { const q = quotationPart(r.raw, refRequest); if (q) refVotes.set(q, (refVotes.get(q) || 0) + 1); });
-  const quotation = ([...refVotes.entries()].sort((a, b) => b[1] - a[1])[0] || [''])[0];
+  let quotation = ([...refVotes.entries()].sort((a, b) => b[1] - a[1])[0] || [''])[0];
+  // the agent's quotation reference is kept only when the sheet really holds it beside a Reference / PR label (no made-up reference)
+  if (quotation && !refNo && !refService.isQuotationRefInGrid(grid, quotation)) {
+    console.warn(`[solution] the AI agent's quotation reference "${quotation}" is not beside a Reference / PR label in the sheet; leaving it out`);
+    quotation = '';
+  }
   const finalRef = refNo ? refService.sanitizeSolutionRef(refNo) || refNo : refService.safeSolutionRef(rep.account, quotation); // never throws, never ""
   const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, finalRef, today], rep, template && template.userSource);
   result.values = schemaSvc.applyReference(schema, result.values, finalRef, true, true);

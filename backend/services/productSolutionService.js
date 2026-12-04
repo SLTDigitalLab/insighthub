@@ -188,6 +188,15 @@ async function extract({ uploadId, sheetName, user, productIds }) {
   const { schema, grid, rep, products, result } = await generate({ buffer, sheetName, user, productIds, template });
   // The reference never stops a proposal: what the workflow built is used when it is valid; otherwise "SLTM-" / SLTM-<SEC>-<SUB>-SP (a warning is logged)
   let refNo = refService.resolveProductSolutionRef(rep.account, result.refNo);
+  // the part after "SP" must be a quotation reference the sheet really holds beside a Reference / PR label (no made-up reference)
+  {
+    const sp = refService.productSolutionFallbackRef(rep.account);
+    const tail = sp !== 'SLTM-' && refNo.startsWith(sp) ? refNo.slice(sp.length) : '';
+    if (tail && !refService.isQuotationRefInGrid(grid, tail)) {
+      console.warn(`[productSolution] the AI agent's quotation reference "${tail}" is not beside a Reference / PR label in the sheet; leaving it out`);
+      refNo = sp;
+    }
+  }
   // The workflow found no Excel reference (short form SLTM-<SEC>-<SUB>-SP): look for a plain "Reference" / "Ref No" label with a value in the sheet
   const shortForm = refService.productSolutionFallbackRef(rep.account);
   if (shortForm !== 'SLTM-' && refNo === shortForm) {
