@@ -9,6 +9,10 @@
 export const STATUS_ORDER = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'];
 // Confirmed / Completed / Rejected: no V label, and (Confirmed apart, which still moves on to Completed) the end of the flow
 export const isFinalStatus = status => status === 'Confirmed' || status === 'Completed' || status === 'Rejected';
+// Only a Draft or a Revised proposal can be edited (Phase 2 #15). Sent / Revised & Sent are moved to Revised first; the rest are view-only.
+// Same list in the backend (proposalDocsService.EDITABLE_STATUSES).
+export const EDITABLE_STATUSES = ['Draft', 'Revised'];
+export const isEditableStatus = status => EDITABLE_STATUSES.includes(status || 'Draft');
 
 // The flow: the statuses a proposal can be moved to from each status. Completed and Rejected end it.
 const NEXT_STATUSES = {
@@ -92,5 +96,7 @@ export const currentStatusOf = proposal => {
   return STATUS_ORDER.includes(status) ? status : 'Draft';
 };
 
-// Which button an archive row shows in the Edit position: View (read-only) for Confirmed / Completed / Rejected, Edit for every other status
-export const rowActionOf = proposal => (isFinalStatus(currentStatusOf(proposal)) ? 'View' : 'Edit');
+// Which button an archive row shows in the Edit position: Edit for Draft / Revised, View (read-only) for every other status
+export const rowActionOf = proposal => (isEditableStatus(currentStatusOf(proposal)) ? 'Edit' : 'View');
+// Word download is off for Confirmed / Completed (Phase 2 #18); a Sent proposal can still be downloaded as Word
+export const wordBlockedFor = status => status === 'Confirmed' || status === 'Completed';

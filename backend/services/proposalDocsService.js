@@ -156,9 +156,15 @@ const NEXT_STATUSES = {
 };
 const nextStatuses = current => [...(NEXT_STATUSES[current] || STATUSES)];
 
+// Only a Draft or a Revised proposal can be edited, saved or regenerated (Phase 2 #15). Every other status is view-only: a Sent /
+// Revised & Sent proposal is first moved to Revised (a new V box, see buildSteps), then edited; Confirmed / Completed / Rejected never again.
+const EDITABLE_STATUSES = ['Draft', 'Revised'];
+const isEditableStatus = s => EDITABLE_STATUSES.includes(s || 'Draft');
 const VIEW_ONLY_MESSAGE = 'This proposal is Confirmed, Completed or Rejected, so it is view-only: it can no longer be edited, saved or regenerated. You can still view it and download the Word / PDF.';
+const SENT_VIEW_ONLY_MESSAGE = 'This proposal has been sent, so it is view-only. To change it, set its status to Revised first, then edit it.';
 function assertEditable(p) {
-  if (p && isFinalStatus(p.status)) throw Object.assign(new Error(VIEW_ONLY_MESSAGE), { status: 409 });
+  if (!p || isEditableStatus(p.status)) return;
+  throw Object.assign(new Error(isFinalStatus(p.status) ? VIEW_ONLY_MESSAGE : SENT_VIEW_ONLY_MESSAGE), { status: 409 });
 }
 
 // Does `status` join the box whose last event has status `last`?
@@ -357,4 +363,4 @@ const fileNamePart = v => {
 // <reference if any>_<customer>_<rest...>.<ext>, parts that are empty are left out (never "undefined", "null" or a dangling dash)
 const buildFileName = (parts, ext) => `${parts.map(fileNamePart).filter(Boolean).join('_') || 'Proposal'}.${ext}`;
 
-module.exports = { REQUIRED_DOCS, FINAL_STATUSES, isFinalStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };
+module.exports = { REQUIRED_DOCS, FINAL_STATUSES, isFinalStatus, EDITABLE_STATUSES, isEditableStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };

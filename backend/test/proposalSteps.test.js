@@ -1,6 +1,6 @@
 process.env.PROPOSAL_UPDATE_CONTENTS = '0'; // tests do not start Word to rebuild the contents
-// Version history steps: labels, per-step document reference and content, the status cascade (422) and the view-only guard for
-// Confirmed / Completed (409). Runs the real routes in-process against a temporary data folder (never the real data); the PDF converter is
+// Version history steps: labels, per-step document reference and content, the status cascade (422) and the view-only guard: only a
+// Draft or a Revised proposal can be edited (Phase 2 #15), every other status answers 409. Runs the real routes in-process against a temporary data folder (never the real data); the PDF converter is
 // replaced by a stub.
 //   node test/proposalSteps.test.js
 const fs = require('fs');
@@ -82,6 +82,16 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     const fromRevised = docs.buildSteps([ev(1, 'Draft', 1), ev(2, 'Sent', 1), ev(3, 'Revised', 2), ev(4, 'Rejected', 2)]);
     assert.deepStrictEqual(fromRevised.map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['V1', 'Revised'], ['', 'Rejected']]);
   });
+  await ok('only Draft and Revised are editable; every other status is view-only', () => {
+    assert.deepStrictEqual(docs.EDITABLE_STATUSES, ['Draft', 'Revised']);
+    ['Draft', 'Revised', undefined].forEach(st => assert.ok(docs.isEditableStatus(st), String(st)));
+    ['Sent', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'].forEach(st => {
+      assert.ok(!docs.isEditableStatus(st), st);
+      assert.throws(() => docs.assertEditable({ status: st }), e => e.status === 409, st);
+    });
+    assert.doesNotThrow(() => docs.assertEditable({ status: 'Draft' }));
+    assert.doesNotThrow(() => docs.assertEditable({ status: 'Revised' }));
+  });
   await ok('the flow offers only the allowed next statuses', () => {
     assert.deepStrictEqual(docs.nextStatuses('Draft'), ['Sent', 'Rejected']);
     assert.deepStrictEqual(docs.nextStatuses('Sent'), ['Revised', 'Confirmed', 'Rejected']);
@@ -118,8 +128,15 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     for (const s of ['Draft', 'Sent', 'Completed']) { const x = await setStatus(p.id, s); assert.strictEqual(x.status, 422, s); assert.ok(x.data.error); }
     assert.strictEqual((await setStatus(p.id, 'Nonsense')).status, 400);
   });
-  await ok('editing at Sent saves a new box: V1, status Revised, <base>-V1 with the new content', async () => {
+  await ok('Sent is view-only (409, nothing saved); Sent → Revised opens V1; an edit while Revised stays in V1 with the new content', async () => {
     const cur = (await call('get', `/solution/${p.id}`)).data.proposal;
+    const before = (await history(p.id)).length;
+    const blocked = await edit(p.id, { ...cur.fields, customer_name: 'Edited Customer' });
+    assert.strictEqual(blocked.status, 409, JSON.stringify(blocked.data));
+    assert.ok(/set its status to Revised/.test(blocked.data.error), blocked.data.error);
+    assert.strictEqual((await call('post', `/solution/${p.id}/regenerate`, { user: { name: 'x' } })).status, 409, 'regenerate is blocked at Sent too');
+    assert.strictEqual((await history(p.id)).length, before, 'nothing was added');
+    assert.strictEqual((await setStatus(p.id, 'Revised')).status, 200);
     const put = await edit(p.id, { ...cur.fields, customer_name: 'Edited Customer' });
     assert.strictEqual(put.status, 200, JSON.stringify(put.data));
     const h = await history(p.id);
@@ -136,6 +153,8 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     let steps = docs.buildSteps(await history(p.id));
     assert.deepStrictEqual(steps.map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['V1', 'Revised & Sent']]);
     assert.strictEqual(nameOf(await download(p.id, 'docx')), `${REF}-V1.docx`);
+    const sentCur = (await call('get', `/solution/${p.id}`)).data.proposal;
+    assert.strictEqual((await edit(p.id, { ...sentCur.fields, customer_name: 'Nope' })).status, 409, 'Revised & Sent is view-only');
     for (const s of ['Sent', 'Draft', 'Revised & Sent', 'Completed']) assert.strictEqual((await setStatus(p.id, s)).status, 422, s);
     assert.strictEqual((await setStatus(p.id, 'Revised')).status, 200);
     assert.strictEqual(nameOf(await download(p.id, 'docx')), `${REF}-V2.docx`);
@@ -215,8 +234,9 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
   await ok('"SLTM-SME-WPE-" (no Excel ref) reads SLTM-SME-WPE-V1', async () => {
     const a = make('SLTM-SME-WPE-');
     await setStatus(a.id, 'Sent');
+    await setStatus(a.id, 'Revised'); // a sent proposal is moved to Revised before it is edited
     const cur = (await call('get', `/solution/${a.id}`)).data.proposal;
-    await edit(a.id, { ...cur.fields, customer_name: 'Changed' });
+    assert.strictEqual((await edit(a.id, { ...cur.fields, customer_name: 'Changed' })).status, 200);
     assert.strictEqual(nameOf(await download(a.id, 'docx')), 'SLTM-SME-WPE-V1.docx');
   });
 

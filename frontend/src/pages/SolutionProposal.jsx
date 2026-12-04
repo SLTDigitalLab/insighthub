@@ -17,7 +17,7 @@ import CustomerLogoField from '../components/CustomerLogoField';
 import { fieldLabel, userFieldPhrase } from '../utils/fieldLabels';
 import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
-import { isFinalStatus } from '../utils/proposalSteps';
+import { isEditableStatus } from '../utils/proposalSteps';
 import ViewOnlyBanner from '../components/ViewOnlyBanner';
 
 // What differs between the Solution page and the Product + Solution page: the API it talks to, a few words, and who may use it.
@@ -306,7 +306,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const doExport = async (format) => {
     setBusy(true); setNotice({ ok: true, text: `Preparing ${format.toUpperCase()}...` });
     try {
-      if (isFinalStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
+      if (!isEditableStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
         const { blob, fileName } = await downloadProposalStepFile(proposal.id, format, undefined, userEmail);
         saveBlob(blob, fileName);
         setNotice({ ok: true, text: `${format.toUpperCase()} downloaded.` });
@@ -428,7 +428,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
       <CustomerLogoField logo={logoOf(fields)} place={logoPlace} inSection={inSection}
         onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), leadLogo: url } })); setDirty(true); }} />
     );
-    const viewOnly = isFinalStatus(proposal.status); // Confirmed / Completed: opened from the archive with View
+    const viewOnly = !isEditableStatus(proposal.status); // only Draft / Revised can be edited; the rest is opened from the archive with View
     body = (
       <div>
         {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.id)}`)} />}
@@ -492,11 +492,11 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
               fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal) }, userEmail)}
               actions={(
                 <>
-                  {!isFinalStatus(proposal.status) && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
+                  {!viewOnly && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
                   <button onClick={() => doExport('docx')} disabled={busy} style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0' }}><Download size={14} /> Word</button>
                   <button onClick={() => doExport('pdf')} disabled={busy} style={{ ...actionBtn, background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }}><Download size={14} /> PDF</button>
                   <button onClick={doSource} style={actionBtn}><FileSpreadsheet size={14} /> Original Excel</button>
-                  {!isFinalStatus(proposal.status) && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
+                  {!viewOnly && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
                 </>
               )}
             />

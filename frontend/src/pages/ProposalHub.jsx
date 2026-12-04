@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import { downloadProposalStepFile } from '../api';
-import { currentStepOf, stepName, allRefsOf, currentStatusOf, rowActionOf } from '../utils/proposalSteps';
+import { currentStepOf, stepName, allRefsOf, currentStatusOf, rowActionOf, wordBlockedFor } from '../utils/proposalSteps';
 import ProposalAgent from '../components/ProposalAgent';
 import ProposalStatusPanel, { STATUS_OPTIONS } from '../components/ProposalStatusPanel';
 import ConfirmModal from '../components/ConfirmModal';
@@ -328,7 +328,7 @@ export default function ProposalHub() {
     handleTabChange('generator');
   };
 
-  // View (Confirmed / Completed): the same screens as Edit, read-only (solution proposals have their own pages and read their status themselves)
+  // View (Sent, Revised & Sent, Confirmed, Completed, Rejected): the same screens as Edit, read-only (solution proposals have their own pages and read their status themselves)
   const handleViewProposal = item => {
     if (item.proposalType === 'solution' || item.proposalType === 'productSolution') return handleEditProposal(item);
     setSelectedProposal(item);
@@ -872,7 +872,7 @@ export default function ProposalHub() {
                         </td>
                         <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'center' }}>
-                            {/* Confirmed / Completed proposals are view-only: View takes the place of Edit */}
+                            {/* Only Draft / Revised proposals can be edited: for every other status View takes the place of Edit */}
                             <button
                               onClick={() => (rowActionOf(item) === 'View' ? handleViewProposal(item) : handleEditProposal(item))}
                               title={rowActionOf(item) === 'View' ? 'View (read-only)' : 'Open in Document Editor'}
@@ -883,9 +883,9 @@ export default function ProposalHub() {
                             
                             <button
                               onClick={() => handleExportSavedProposal(item, 'docx')}
-                              disabled={rowActionOf(item) === 'View' || exportingId === `${item.id}-docx`}
-                              title={rowActionOf(item) === 'View' ? 'Word download is not available for Confirmed / Completed proposals' : 'Download Word (.docx)'}
-                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: rowActionOf(item) === 'View' ? 'not-allowed' : 'pointer', opacity: rowActionOf(item) === 'View' ? 0.45 : 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
+                              disabled={wordBlockedFor(currentStatusOf(item)) || exportingId === `${item.id}-docx`}
+                              title={wordBlockedFor(currentStatusOf(item)) ? 'Word download is not available for Confirmed / Completed proposals' : 'Download Word (.docx)'}
+                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: wordBlockedFor(currentStatusOf(item)) ? 'not-allowed' : 'pointer', opacity: wordBlockedFor(currentStatusOf(item)) ? 0.45 : 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
                             >
                               {exportingId === `${item.id}-docx` ? <RefreshCw size={12} className="spin" /> : <Download size={12} />} Word
                             </button>

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshCw, Upload, Download, X, AlertCircle, FileText } from 'lucide-react';
+import { RefreshCw, Upload, Download, X, AlertCircle, FileText, Eye, Pencil } from 'lucide-react';
 import { getProposalHistory, updateProposalStatus, uploadHistoryDocument, downloadProposalDocument } from '../api';
 import ProposalVersionView from './ProposalVersionView';
-import { STATUS_ORDER, REQUIRED_DOCS, buildSteps, baseRefOf, stepRef, stepName, nextStatuses } from '../utils/proposalSteps';
+import { STATUS_ORDER, REQUIRED_DOCS, buildSteps, baseRefOf, stepRef, stepName, nextStatuses, isEditableStatus } from '../utils/proposalSteps';
 
 // Expanded row of the Generated Proposals Archive: version/status graph + status update with document uploads.
 
@@ -38,6 +38,8 @@ const NODE_WIDTH = 176;
 
 const errMsg = (err, fallback) => (err && err.response && err.response.data && err.response.data.error) || fallback;
 const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '—' : `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
+// Compact date for the steps listed inside a box (the card is narrow): day/month only; the full date and time are in the row's tooltip
+const fmtShort = iso => { const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString([], { day: '2-digit', month: '2-digit' }); };
 
 function checkFile(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -217,6 +219,25 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
                     <div style={{ color: '#64748b' }}>{fmtDate(h.createdAt)}</div>
                     <div style={{ color: '#64748b', wordBreak: 'break-all' }} title={h.userEmail}>{h.userEmail || '—'}</div>
                     {baseRef && <div style={{ color: '#0369a1', fontFamily: 'monospace', fontWeight: 700, wordBreak: 'break-all', marginTop: 2 }} title="Proposal reference of this step">{stepRef(baseRef, st)}</div>}
+                    {/* Every status change that ended in this box, oldest first (e.g. Draft → Sent, Revised → Revised & Sent); the box itself shows the last one */}
+                    {st.events.length > 1 && (
+                      <ol aria-label={`Steps in ${label}`} style={{ listStyle: 'none', margin: '6px 0 0', padding: '5px 0 0', borderTop: '1px dashed #e2e8f0', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        {st.events.map((ev, k) => {
+                          const ec = NODE_COLORS[ev.status] || NODE_COLORS.Draft;
+                          // same status as the step before it = a saved content edit (no status change), shown as "Edited" instead of the status again
+                          const edited = k > 0 && st.events[k - 1].status === ev.status;
+                          return (
+                            <li key={ev.id || k} title={[ev.status, fmtDate(ev.createdAt), ev.userEmail, ev.note && `“${ev.note}”`].filter(Boolean).join(' · ')}
+                              style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: '0.68rem', color: '#64748b', whiteSpace: 'nowrap' }}>
+                              <span style={{ color: '#94a3b8', width: 9, textAlign: 'center' }}>{k === 0 ? '•' : '→'}</span>
+                              <span style={{ width: 7, height: 7, borderRadius: '50%', background: ec.dot, flexShrink: 0 }} />
+                              <span style={{ fontWeight: edited ? 600 : 700, fontStyle: edited ? 'italic' : 'normal', color: edited ? '#64748b' : '#334155', overflow: 'hidden', textOverflow: 'ellipsis' }}>{edited ? 'Edited' : ev.status}</span>
+                              <span style={{ marginLeft: 'auto' }}>{fmtShort(ev.createdAt)}</span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    )}
                     {h.note && <div style={{ marginTop: 4, color: '#334155', fontStyle: 'italic', wordBreak: 'break-word' }}>“{h.note}”</div>}
                     {docs.length > 0 && (
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 6 }}>
@@ -229,6 +250,17 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
                         ))}
                       </div>
                     )}
+                    {/* Every step can be viewed (read-only, any status); only the CURRENT step of a Draft / Revised proposal can be edited */}
+                    <div style={{ display: 'flex', gap: 4, marginTop: 7, flexWrap: 'wrap' }}>
+                      <button type="button" onClick={e => { e.stopPropagation(); open(); }} title={`View ${label} (read-only)`} aria-label={`View ${label}`} style={{ ...smallBtn, padding: '2px 8px', fontSize: '0.7rem' }}>
+                        <Eye size={11} /> View
+                      </button>
+                      {isCurrent && onEdit && isEditableStatus(h.status) && (
+                        <button type="button" onClick={e => { e.stopPropagation(); onEdit(); }} title="Open in the editor" aria-label={`Edit ${label}`} style={{ ...blueBtn, padding: '2px 8px', fontSize: '0.7rem' }}>
+                          <Pencil size={11} /> Edit
+                        </button>
+                      )}
+                    </div>
                   </div>
                   </div>
                 </li>

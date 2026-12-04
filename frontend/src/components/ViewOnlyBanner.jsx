@@ -1,6 +1,8 @@
 import { ArrowLeft, Eye } from 'lucide-react';
 
-// Top of a Confirmed / Completed proposal opened from the archive: "<status> — view only" and a Back button (to the archive, row still expanded)
+// Top of a proposal opened from the archive with View (any status but Draft / Revised): "<status> — view only" and a Back button (to the
+// archive, row still expanded). A sent proposal also says how to change it: set its status to Revised first.
+const SENT = ['Sent', 'Revised & Sent'];
 export default function ViewOnlyBanner({ status, onBack }) {
   return (
     <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 14, padding: '10px 16px', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, color: '#b45309', fontWeight: 700, fontSize: '0.9rem' }}>
@@ -10,6 +12,7 @@ export default function ViewOnlyBanner({ status, onBack }) {
         </button>
       )}
       <Eye size={16} /> {status} — view only
+      {SENT.includes(status) && <span style={{ fontWeight: 600, color: '#92400e' }}>To make changes, set the status to Revised first.</span>}
     </div>
   );
 }
