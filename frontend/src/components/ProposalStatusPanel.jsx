@@ -24,7 +24,7 @@ const DOC_SLOTS = {
     { type: 'creditApproval', label: 'Credit Approval' },
     { type: 'singleSourceApproval', label: 'Single Source Approval' },
   ],
-  'Completed': [{ type: 'uat', label: 'UAT' }],
+  'Completed': [{ type: 'uat', label: 'UAT' }, { type: 'agreement', label: 'Agreement' }],
 };
 const SLOT_LABELS = Object.fromEntries([...DOC_SLOTS.Confirmed, ...DOC_SLOTS.Completed].map(s => [s.type, s.label]));
 const DOC_MAX_BYTES = 10 * 1024 * 1024;
@@ -94,9 +94,9 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
   const currentStatus = latest ? latest.status : proposal.status || 'Draft';
   const allowedNext = nextStatuses(currentStatus); // only the statuses after the current one
   const baseRef = baseRefOf(proposal);
-  // No status picked: manage the Confirmed entry's documents (the three approvals) instead of queueing new ones. Completed documents (UAT) can
-  // only be attached while saving the Completed status.
-  const editingCurrent = !!latest && !status && currentStatus === 'Confirmed';
+  // No status picked: manage the current entry's documents instead of queueing new ones: the three approvals of a Confirmed proposal, the
+  // UAT and agreement of a Completed one (they can still be added or replaced after it is completed).
+  const editingCurrent = !!latest && !status && (currentStatus === 'Confirmed' || currentStatus === 'Completed');
   const slots = DOC_SLOTS[editingCurrent ? currentStatus : status] || [];
   const missing = slots.filter(s => (editingCurrent ? !(latest.documents || {})[s.type] : !files[s.type])).length;
   const required = !editingCurrent && status ? (REQUIRED_DOCS[status] || []) : []; // documents this status cannot be saved without

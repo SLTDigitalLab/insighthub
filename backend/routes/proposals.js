@@ -502,7 +502,7 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
 router.post('/:refNo/history/:historyId/documents/:docType', requireUser, resolveDocRequest, (req, res) => {
   const entry = req.proposal.statusHistory.find(h => h.id === req.params.historyId);
   if (!entry) return res.status(404).json({ error: 'History entry not found' });
-  if (entry.status === 'Completed') return res.status(409).json({ error: 'A Completed proposal is final: documents can only be attached while saving the Completed status.' });
+  // a Completed proposal is final, but its documents (UAT, agreement) can still be added or replaced on its Completed step
   if (!(proposalDocs.STATUS_DOC_TYPES[entry.status] || []).includes(req.params.docType)) {
     return res.status(400).json({ error: `${req.params.docType} documents are not accepted for status ${entry.status}` });
   }

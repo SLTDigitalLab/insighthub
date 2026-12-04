@@ -47,7 +47,7 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
   const nameOf = r => /filename="([^"]+)"/.exec(r.headers['content-disposition'])[1];
   const history = async id => (await call('get', `/${id}/history`)).data.history;
   const setStatus = (id, status, extra = {}) => call('post', `/${id}/status`, { status, ...extra });
-  const complete = id => { const f = new FormData(); f.append('status', 'Completed'); f.append('uat', new Blob(['%PDF-1.4 uat'], { type: 'application/pdf' }), 'uat.pdf'); return call('post', `/${id}/status`, f); }; // Completed needs the UAT
+  const complete = id => { const f = new FormData(); f.append('status', 'Completed'); f.append('uat', new Blob(['%PDF-1.4 uat'], { type: 'application/pdf' }), 'uat.pdf'); return call('post', `/${id}/status`, f); }; // Completed with its UAT attached
   const edit = (id, fields) => call('put', `/solution/${id}/fields`, { fields, companyName: 'Acme Ltd' });
   const make = (refNo, extra = {}) => storage.saveProposal({
     refNo, companyName: 'Acme Ltd', proposalType: 'solution', templateId: template.id, templateVersion: template.version,
@@ -161,15 +161,20 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.deepStrictEqual(docs.nextStatuses('Confirmed'), ['Completed']);
     assert.strictEqual((await setStatus(p.id, 'Sent')).status, 422);
   });
-  await ok('Completed is final (any status → 422); its PDF still downloads; UAT can no longer be added afterwards (409)', async () => {
+  await ok('Completed is final (any status → 422); its PDF still downloads; the UAT / agreement can still be added afterwards', async () => {
     const done = await complete(p.id);
     assert.strictEqual(done.status, 200, JSON.stringify(done.data));
     assert.ok((await history(p.id)).pop().documents.uat, 'the UAT is stored on the Completed step');
     for (const s of ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected']) assert.strictEqual((await setStatus(p.id, s)).status, 422, s);
     const h = await history(p.id);
     assert.strictEqual(docs.buildSteps(h).length, 5);
-    const up = await call('post', `/${p.id}/history/${h[h.length - 1].id}/documents/uat`, undefined);
-    assert.strictEqual(up.status, 409);
+    const upload = type => { const f = new FormData(); f.append('file', new Blob(['%PDF-1.4 ' + type], { type: 'application/pdf' }), `${type}.pdf`); return call('post', `/${p.id}/history/${h[h.length - 1].id}/documents/${type}`, f); };
+    const up = await upload('agreement');
+    assert.strictEqual(up.status, 200, JSON.stringify(up.data));
+    assert.ok(up.data.history.pop().documents.agreement, 'the agreement is stored on the Completed step');
+    assert.strictEqual((await upload('uat')).status, 200, 'the UAT can be replaced');
+    assert.strictEqual((await upload('creditApproval')).status, 400, 'a Confirmed document is not accepted on the Completed step');
+    assert.strictEqual(docs.buildSteps(await history(p.id)).length, 5, 'uploading adds no step');
     const r = await download(p.id, 'pdf');
     assert.strictEqual(r.status, 200); assert.strictEqual(nameOf(r), `${REF}.pdf`);
   });
@@ -236,12 +241,12 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.deepStrictEqual(docs.buildSteps(await history(b.id)).map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['V1', 'Revised'], ['', 'Rejected']]);
     assert.strictEqual(nameOf(await download(b.id, 'docx')), 'SLTM-SME-WPE-10003.docx', 'Rejected prints the base reference');
   });
-  await ok('Completed needs the UAT attached when saving (400 without it)', async () => {
+  await ok('Completed can be saved without the UAT (it is optional for now)', async () => {
     const b = make('SLTM-SME-WPE-10005');
     await setStatus(b.id, 'Sent'); await setStatus(b.id, 'Confirmed');
     const x = await setStatus(b.id, 'Completed');
-    assert.strictEqual(x.status, 400); assert.ok(/uat/.test(x.data.error), x.data.error);
-    assert.strictEqual(docs.nextStatuses((await call('get', `/${b.id}/history`)).data.history.pop().status)[0], 'Completed', 'still Confirmed');
+    assert.strictEqual(x.status, 200, JSON.stringify(x.data));
+    assert.strictEqual((await call('get', `/${b.id}/history`)).data.history.pop().status, 'Completed');
   });
 
   server.close();

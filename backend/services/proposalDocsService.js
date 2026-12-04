@@ -7,15 +7,16 @@ const { v4: uuidv4 } = require('uuid');
 // (never served statically: see the 404 guard in server.js; downloads go through the authenticated GET route).
 
 const STATUSES = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'];
-// Documents that MUST be attached before a status can be saved: Completed needs the UAT. Mirrored in frontend/src/utils/proposalSteps.js.
-const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': ['uat'] };
-const DOC_TYPES = ['customerConfirmation', 'creditApproval', 'singleSourceApproval', 'uat'];
+// Documents that MUST be attached before a status can be saved: none for now (the UAT is optional until it is made mandatory again).
+// Mirrored in frontend/src/utils/proposalSteps.js.
+const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': [] };
+const DOC_TYPES = ['customerConfirmation', 'creditApproval', 'singleSourceApproval', 'uat', 'agreement'];
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_NOTE = 500;
 // Which document slots each status accepts
 const STATUS_DOC_TYPES = {
   'Confirmed': ['customerConfirmation', 'creditApproval', 'singleSourceApproval'],
-  'Completed': ['uat'],
+  'Completed': ['uat', 'agreement'],
 };
 const REVISION_STATUSES = ['Revised', 'Revised & Sent'];
 

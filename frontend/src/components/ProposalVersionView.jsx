@@ -6,7 +6,7 @@ import { isFinalStatus, stepName } from '../utils/proposalSteps';
 // Read-only view of one step of the version history timeline (Original, V1, V2...): the step's note and documents, and the
 // proposal content as it was at that step (the content snapshot of the step's version), with Word / PDF downloads of that content.
 
-const SLOT_LABELS = { customerConfirmation: 'Customer Confirmation', creditApproval: 'Credit Approval', singleSourceApproval: 'Single Source Approval', uat: 'UAT' };
+const SLOT_LABELS = { customerConfirmation: 'Customer Confirmation', creditApproval: 'Credit Approval', singleSourceApproval: 'Single Source Approval', uat: 'UAT', agreement: 'Agreement' };
 const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '—' : `${d.toLocaleDateString()} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`; };
 const label2 = key => String(key).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, c => c.toUpperCase());
 const MAX_TEXT = 1200;

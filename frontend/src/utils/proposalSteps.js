@@ -22,8 +22,8 @@ const NEXT_STATUSES = {
 };
 export const nextStatuses = current => [...(NEXT_STATUSES[current] || STATUS_ORDER)];
 
-// Documents that MUST be attached before a status can be saved: Completed needs the UAT (same list in the backend, proposalDocsService.REQUIRED_DOCS)
-export const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': ['uat'] };
+// Documents that MUST be attached before a status can be saved: none for now, the UAT is optional (same list in the backend, proposalDocsService.REQUIRED_DOCS)
+export const REQUIRED_DOCS = { 'Confirmed': [], 'Completed': [] };
 
 const time = iso => Date.parse(iso) || 0;
 export const sortHistory = list => [...(list || [])].sort((a, b) => time(a.createdAt) - time(b.createdAt) || (a.sequence || 0) - (b.sequence || 0));
