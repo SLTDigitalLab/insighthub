@@ -88,7 +88,7 @@ function saveBlob(blob, fileName) {
 // paragraphs), so every template gets its own sections without a tag name written here. Fields before the first heading are the
 // cover and letter. Each section opens and closes like the product editor's sections.
 const COVER_TITLE = 'Cover & letter';
-const CLOSING_TITLE = 'Closing & contact'; // the last block when its heading is a sentence (the sign-off line), not a title
+const CLOSING_TITLE = 'Contact page'; // the last block when its heading is a sentence (the sign-off line before the contact details), not a title
 const decode = t => String(t || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 function sectionTitle(raw) {
   const t = decode(raw).replace(/\s+/g, ' ').trim();
@@ -96,7 +96,9 @@ function sectionTitle(raw) {
   const cased = t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; // "PROPOSED SOLUTION" -> "Proposed solution"
   return cased.length > 48 ? `${cased.slice(0, 46).trim()}…` : cased;
 }
-// consecutive tags with the same heading form one section, in template order
+// consecutive tags with the same heading form one section, in template order. A tag the template uses under several headings
+// (tag.sections, e.g. the account manager's name in the letter and on the contact page) is also shown in each of those sections:
+// the same value, so typing in either box changes both places.
 function groupSections(schema) {
   const out = [];
   schema.forEach(tag => {
@@ -104,6 +106,14 @@ function groupSections(schema) {
     const last = out[out.length - 1];
     if (last && last.key === key) last.tags.push(tag);
     else out.push({ key, title: sectionTitle(key), tags: [tag] });
+  });
+  const order = new Map(schema.map((t, i) => [t, i]));
+  schema.forEach(tag => {
+    const home = decode(tag.section || '').trim();
+    (Array.isArray(tag.sections) ? tag.sections : []).map(x => decode(x).trim()).filter(k => k !== home).forEach(k => {
+      const sec = out.find(x => x.key === k);
+      if (sec && !sec.tags.includes(tag)) sec.tags = [...sec.tags, tag].sort((x, y) => order.get(x) - order.get(y));
+    });
   });
   const end = out[out.length - 1];
   if (end && out.length > 1 && /[.!?]$/.test(end.key)) end.title = CLOSING_TITLE;
@@ -523,7 +533,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                 <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
                   {sec.tags.map(tag => (
                     <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
-                      above={logoInSection && tag.name === logoField ? logoNode(true) : null} />
+                      above={logoInSection && tag.name === logoField && decode(tag.section || '').trim() === sec.key ? logoNode(true) : null} />
                   ))}
                 </fieldset>
               </FormSection>

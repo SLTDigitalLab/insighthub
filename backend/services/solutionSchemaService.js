@@ -41,6 +41,7 @@ const slim = tag => ({
   type: tag.type === 'loop' ? 'loop' : (tag.type === 'rawXml' ? 'rawXml' : 'text'),
   context: readable(tag.context).slice(0, 200),
   ...(tag.section ? { section: tag.section } : {}),
+  ...(Array.isArray(tag.sections) && tag.sections.length > 1 ? { sections: tag.sections } : {}),
   // the edit screen shows the "about" / "requirements" blocks as an introduction + items (structuredTextService.js), not as one text box
   ...(structured.isStructuredTag(tag) ? { editor: 'structured', role: structured.roleOf(tag.name) } : {}),
   ...(tag.type === 'loop' ? { children: (tag.children || []).map(slim) } : {}),
