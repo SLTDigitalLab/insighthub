@@ -60,6 +60,8 @@ function composeBlocks(binding, fields) {
 // Plain-text version for a tag that is not raw XML (titles and paragraphs on separate lines)
 const blocksToText = blocks => blocks.map(b => b.title || b.text || '').filter(Boolean).join('\n');
 
+const DOTTED_LINE = '…'.repeat(25); // the dotted line of the template's acknowledgement page
+
 async function buildData(entry, fields, zip, products, formats = {}, diagrams = {}) {
   const data = {};
   // a product's own picture: the rep's upload / stored default when there is one (services/diagramService.js)
@@ -96,7 +98,10 @@ async function buildData(entry, fields, zip, products, formats = {}, diagrams = 
       const blocks = composeBlocks(binding, fields);
       data[tag.name] = tag.type === 'rawXml' ? blocksToOoxml(blocks) : blocksToText(blocks);
     } else {
-      data[tag.name] = cell(tag.type, fields[binding.field]);
+      // an acknowledgement line the rep left empty prints the dotted line the customer writes on (fieldSchema emptyAs: 'dots')
+      const value = fields[binding.field];
+      const dots = BY_KEY[binding.field] && BY_KEY[binding.field].emptyAs === 'dots' && !trimmed(value);
+      data[tag.name] = dots ? DOTTED_LINE : cell(tag.type, value);
     }
   }
   return data;
