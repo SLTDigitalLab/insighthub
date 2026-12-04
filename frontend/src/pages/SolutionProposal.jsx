@@ -14,6 +14,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import SolutionPdfPreview from '../components/SolutionPdfPreview';
 import StructuredTextEditor from '../components/StructuredTextEditor';
 import CustomerLogoField from '../components/CustomerLogoField';
+import SolutionDiagramField from '../components/SolutionDiagramField';
 import { fieldLabel, userFieldPhrase } from '../utils/fieldLabels';
 import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
@@ -56,6 +57,9 @@ const plainFields = (f) => { const { __meta, ...rest } = f || {}; return rest; }
 const logoOf = (f) => (f && f.__meta && f.__meta.leadLogo) || '';
 // undefined = the logo is as stored, otherwise '' (removed) or the new data URL
 const logoChange = (f, p) => (logoOf(f) !== logoOf(p && p.fields) ? logoOf(f) : undefined);
+// the solution diagram (Solution proposal, under the BOQ) rides along the same way: fields.__meta.solutionDiagram, sent as `diagram`
+const diagramOf = (f) => (f && f.__meta && f.__meta.solutionDiagram) || '';
+const diagramChange = (f, p) => (diagramOf(f) !== diagramOf(p && p.fields) ? diagramOf(f) : undefined);
 // a text tag that holds a sentence or more gets a text box, not a one-line input
 const LONG_TEXT_NAME = /scope|summary|description|remarks?|notes?/i;
 const emptyRow = (children) => Object.fromEntries((children || []).map(c => [c.name, c.type === 'loop' ? [] : '']));
@@ -259,6 +263,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const [closedSections, setClosedSections] = useState({}); // section index -> true when collapsed (all open at first)
   const [logoPlace, setLogoPlace] = useState(true);  // the template has a {%client_logo} place
   const [logoField, setLogoField] = useState('');    // the tag whose section the logo place is in (the upload is shown in that section); '' = stands alone
+  const [diagramPlace, setDiagramPlace] = useState(null); // { section } of the template's {@solutionDiagram} place; null = the template has none
 
   useEffect(() => {
     const email = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
@@ -284,12 +289,12 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
           const d = await flow.api.get(refParam, userEmail);
           if (cancelled) return;
           const sol = d.proposal.solution || {};
-          setLogoPlace(d.logoPlace !== false); setLogoField(d.logoField || '');
+          setLogoPlace(d.logoPlace !== false); setLogoField(d.logoField || ''); setDiagramPlace(d.diagramPlace || null);
           showEdit(d.proposal, d.schema, sol.missing, sol.warnings, sol.userMissing);
         } else {
           const t = await flow.api.getTemplate(userEmail);
           if (cancelled) return;
-          setTpl(t); setLogoPlace(t.logoPlace !== false); setLogoField(t.logoField || ''); setStep('upload');
+          setTpl(t); setLogoPlace(t.logoPlace !== false); setLogoField(t.logoField || ''); setDiagramPlace(t.diagramPlace || null); setStep('upload');
         }
       } catch (err) {
         if (cancelled) return;
@@ -348,8 +353,10 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   };
 
   const save = async () => {
-    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal));
+    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal), diagramChange(fields, proposal));
     setProposal(d.proposal); setDirty(false);
+    // the pictures as the server stored them (an SVG / WebP diagram is kept as PNG), so they are not sent again with the next save
+    if (d.proposal && d.proposal.fields) setFields(prev => ({ ...prev, __meta: d.proposal.fields.__meta }));
     return d.proposal;
   };
 
@@ -484,6 +491,14 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
       <CustomerLogoField logo={logoOf(fields)} place={logoPlace} inSection={inSection}
         onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), leadLogo: url } })); setDirty(true); }} />
     );
+    // Solution proposal only: the diagram upload sits at the bottom of the section that holds the template's {@solutionDiagram} place
+    // ("Proposed solution", under the BOQ). A template without that place shows the card in "Proposed solution" with a note instead.
+    const diagramKey = flow.templateType !== 'solution' ? null
+      : (diagramPlace ? decode(diagramPlace.section || '').trim() : ((sections.find(s => /proposed solution/i.test(s.key)) || {}).key ?? null));
+    const diagramNode = (
+      <SolutionDiagramField diagram={diagramOf(fields)} place={!!diagramPlace}
+        onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), solutionDiagram: url } })); setDirty(true); }} />
+    );
     const viewOnly = !isEditableStatus(proposal.status); // only Draft / Revised can be edited; the rest is opened from the archive with View
     body = (
       <div>
@@ -535,6 +550,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                     <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
                       above={logoInSection && tag.name === logoField && decode(tag.section || '').trim() === sec.key ? logoNode(true) : null} />
                   ))}
+                  {diagramKey !== null && sec.key === diagramKey && sections.findIndex(s => s.key === diagramKey) === i && diagramNode}
                 </fieldset>
               </FormSection>
             ))}
@@ -557,7 +573,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
             <SolutionPdfPreview
               fields={fields}
               trigger={previewTrigger}
-              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal) }, userEmail)}
+              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal), diagram: diagramChange(fields, proposal) }, userEmail)}
               actions={(
                 <>
                   {!viewOnly && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}

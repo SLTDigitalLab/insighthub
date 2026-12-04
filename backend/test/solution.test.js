@@ -541,10 +541,10 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       await downloads(r, 'FormB', 'SLTM-SME-WPE-');
       const id = r.proposal.id;
       // Save keeps the reference; what the user typed in the field is kept
-      let saved = solution.saveFields(id, { fields: { ...r.proposal.fields, customer_name: 'Edited' }, companyName: 'FormB' }, 'tester@example.com');
+      let saved = await solution.saveFields(id, { fields: { ...r.proposal.fields, customer_name: 'Edited' }, companyName: 'FormB' }, 'tester@example.com');
       assert.strictEqual(saved.refNo, 'SLTM-SME-WPE-');
       assert.strictEqual(saved.fields.ref_no, 'SLTM-SME-WPE-');
-      saved = solution.saveFields(id, { fields: { ...saved.fields, ref_no: 'MY-OWN-REF-9' }, companyName: 'FormB' }, 'tester@example.com');
+      saved = await solution.saveFields(id, { fields: { ...saved.fields, ref_no: 'MY-OWN-REF-9' }, companyName: 'FormB' }, 'tester@example.com');
       assert.strictEqual(saved.fields.ref_no, 'MY-OWN-REF-9');
       assert.strictEqual(saved.refNo, 'SLTM-SME-WPE-');
       assert.ok(wordText(Buffer.from((await apiGet(`/${id}/download`, { format: 'docx' })).data)).includes('Reference: MY-OWN-REF-9'), 'the typed reference is printed');
@@ -563,7 +563,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       await downloads(r, 'FormC', 'SLTM-');
       const r2 = await make({}, admin, 'FormC2');
       assert.notStrictEqual(r2.proposal.id, r.proposal.id);
-      assert.strictEqual(solution.saveFields(r2.proposal.id, { fields: r2.proposal.fields, companyName: 'FormC2' }).refNo, 'SLTM-', 'two "SLTM-" proposals address their own record by id');
+      assert.strictEqual((await solution.saveFields(r2.proposal.id, { fields: r2.proposal.fields, companyName: 'FormC2' })).refNo, 'SLTM-', 'two "SLTM-" proposals address their own record by id');
       storage.deleteProposal(r.proposal.id); storage.deleteProposal(r2.proposal.id);
     });
     await ok('the generator throws: still generates (200) with a fallback reference, saved, Word and PDF work', async () => {
@@ -611,7 +611,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       const made = await solution.extract({ uploadId: up4.uploadId, sheetName: first, user: { name: 'Tester', email: 'tester@example.com' } });
       const ref = made.proposal.refNo;
       assert.deepStrictEqual(made.proposal.solution.generatedFields.boq_rows.map(r => r.item_description), ['Old']);
-      solution.saveFields(ref, { fields: { customer_name: 'Edited by hand' }, companyName: 'Typed Name' });
+      await solution.saveFields(ref, { fields: { customer_name: 'Edited by hand' }, companyName: 'Typed Name' });
       agentCalls = [];
       agentAnswer = { values: { customer_name: 'Second', boq_rows: [{ item_description: 'New', qty: '3' }] }, missing: [], meta: { customerName: 'Second Co' } };
       const r = await solution.regenerate(ref, { name: 'Tester', email: 'tester@example.com' });
@@ -627,8 +627,8 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
       storage.deleteProposal(ref);
       await assert.rejects(solution.regenerate(ref, {}), /not found/);
     });
-    await ok('saved edits are kept and a deleted proposal removes source.xlsx', () => {
-      const saved = solution.saveFields(firstRef, { fields: { customer_name: 'Edited', bogus: 1 }, companyName: 'Edited Co' });
+    await ok('saved edits are kept and a deleted proposal removes source.xlsx', async () => {
+      const saved = await solution.saveFields(firstRef, { fields: { customer_name: 'Edited', bogus: 1 }, companyName: 'Edited Co' });
       assert.strictEqual(saved.fields.customer_name, 'Edited');
       assert.strictEqual(saved.fields.bogus, undefined);
       assert.strictEqual(saved.companyName, 'Edited Co');

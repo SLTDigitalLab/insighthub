@@ -48,8 +48,10 @@ const slim = tag => ({
 });
 
 // tags: the tag list of a stored template version -> [{ name, type: text|rawXml|loop, context, section?, children? }]
+// {@solutionDiagram} is a picture place (solutionDiagramService.js), not a field: the edit form and the AI agent never get it
+const PICTURE_TAGS = new Set(['solutionDiagram']);
 function buildSchema(tags) {
-  return flattenTags(tags).map(slim);
+  return flattenTags(tags).filter(t => !PICTURE_TAGS.has(t.name)).map(slim);
 }
 
 // The schema as the agent gets it: every loop carries a one-line note built from the loop's own fields (no tag names are written

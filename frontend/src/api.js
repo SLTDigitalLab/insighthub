@@ -248,14 +248,15 @@ export const getSolutionProposal = async (refNo, email) => {
 };
 
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo
-export const saveSolutionFields = async (refNo, fields, companyName, email, logo) => {
-  const response = await axios.put(solutionUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo }, { headers: proposalAuth(email), timeout: 30000 });
+// diagram: the same for the solution diagram under the BOQ (a PNG / JPG / SVG / WebP data URL)
+export const saveSolutionFields = async (refNo, fields, companyName, email, logo, diagram) => {
+  const response = await axios.put(solutionUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagram }, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // Returns a Blob (Word or PDF)
-export const exportSolutionProposal = async ({ fields, templateId, companyName, format, id, logo }, email) => {
-  const response = await axios.post(solutionUrl('/export'), { fields, templateId, companyName, format, id, logo }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
+export const exportSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagram }, email) => {
+  const response = await axios.post(solutionUrl('/export'), { fields, templateId, companyName, format, id, logo, diagram }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
   return response.data;
 };
 

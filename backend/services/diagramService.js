@@ -81,4 +81,4 @@ async function resolveForRender(fields) {
   return out;
 }
 
-module.exports = { processUpload, resolveForRender, defaultFile };
+module.exports = { processUpload, resolveForRender, defaultFile, parseDataUrl, normalize };
