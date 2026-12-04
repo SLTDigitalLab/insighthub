@@ -197,7 +197,8 @@ router.get('/search', async (req, res) => {
 
 router.get('/products', (req, res) => {
   res.json({
-    products: PRODUCTS.map(({ id, name, pillar, description, features }) => ({ id, name, pillar, description, features })),
+    // service: so the editor can find a product's row in the solution components table when the product is removed
+    products: PRODUCTS.map(({ id, name, pillar, description, features, service }) => ({ id, name, pillar, description, features, service })),
     suggested: [], // no built-in category -> product suggestions; the full catalogue is shown
   });
 });
@@ -229,6 +230,17 @@ router.post('/generate', async (req, res) => {
   } catch (err) {
     console.error('[proposals/generate]', err.message);
     res.status(err.status || 500).json({ error: err.message || 'Failed to build proposal' });
+  }
+});
+
+// A product added in the editor after the proposal was made: its new rows for Proposed solution, the solution components,
+// Your investment and Terms and conditions (draftService.productRows). Nothing is saved; the editor's Save changes does that.
+router.post('/product-rows', (req, res) => {
+  try {
+    const { business, productId } = req.body || {};
+    res.json(draftService.productRows({ business, productId }));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || 'Could not add the product' });
   }
 });
 

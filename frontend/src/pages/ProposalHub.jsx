@@ -417,16 +417,7 @@ export default function ProposalHub() {
                       </div>
                     </div>
                   </div>
-                  <button
-                    onClick={handleStartFreshProposal}
-                    style={{
-                      padding: '6px 14px', background: '#ffffff', border: '1px solid #cbd5e1',
-                      borderRadius: 6, fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
-                      color: '#0B2A6F', boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    Start Fresh Proposal
-                  </button>
+                  {/* a label only: starting a fresh proposal is the editor's own "Start Fresh Proposal" button, which asks first */}
                 </div>
               )}
               <ProposalAgent

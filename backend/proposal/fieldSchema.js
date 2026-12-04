@@ -84,7 +84,7 @@ const FIELDS = [
 const BY_KEY = Object.fromEntries(FIELDS.map(f => [f.key, f]));
 
 // Sections that get a quick-jump chip in the preview, in the order the chips are shown
-const CHIP_SECTIONS = ['cover', 'letter', 'requirements', 'about', 'solution', 'investment'];
+const CHIP_SECTIONS = ['cover', 'letter', 'about', 'requirements', 'solution', 'investment']; // document order: How we can help you comes before Proposed solution
 
 // ---- Slots: the places a template can show data (what the AI mapper looks for, what tags are written for) ------------------
 // A slot is a single field (span / table) or a composed block that stands for several fields (letter, requirements, about).

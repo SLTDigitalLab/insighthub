@@ -134,6 +134,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const [manual, setManual] = useState({ name: '', address: '', category: '' });
   // Business typed in by hand — used when the search isn't available or doesn't find the business
   const [catalogue, setCatalogue] = useState([]);
+  const [addingProduct, setAddingProduct] = useState(false); // Proposed solution > Add product is fetching the new rows
   // Client-logo placeholders of the active template ({ kind, location }); null until loaded
   const [logoSlots, setLogoSlots] = useState(null);
   // Per-product network diagrams (override for this proposal in fields.diagramOverrides; optional default for the product)
@@ -355,6 +356,50 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     setFields(f => ({ ...f, recommendations: f.recommendations.map((r, n) => (n === i ? { ...r, id, name: p ? p.name : '', reason: p ? (String(p.description).match(/^.*?[.!?](\s|$)/) || [p.description])[0].trim() : '' } : r)) }));
   };
   // Picking another product takes its exact catalogue name and a starting reason from its catalogue description
+
+  // Proposed solution > Add product: the server returns the rows Generate would have made for this product, and each one is
+  // added at the end of its table (Proposed solution, solution components, Your investment, Terms and conditions). Saved with
+  // Save changes like any other edit.
+  async function addProduct(id) {
+    if (!id) return;
+    setAddingProduct(true); setError('');
+    try {
+      const { data } = await axios.post(`${API}/product-rows`, { business: business || {}, productId: id });
+      setFields(f => {
+        const next = { ...f };
+        Object.entries((data && data.rows) || {}).forEach(([key, row]) => {
+          if (key === 'productTerms' && !Array.isArray(f.productTerms)) return; // older proposal: its terms are taken from Proposed solution when the document is made
+          const rows = Array.isArray(f[key]) ? f[key] : [];
+          const station = key === 'components' && !row.station ? (rows.find(r => r.station) || {}).station : '';
+          next[key] = [...rows, station ? { ...row, station } : row];
+          // the station is the customer's town; when the business has none, the one already in the table is used
+        });
+        return next;
+      });
+    } catch (err) { setError(await apiError(err)); } finally { setAddingProduct(false); }
+  }
+
+  // Removing a product from Proposed solution also removes its terms (same product id), its Your investment row and its solution
+  // components row. Those two have no product id, so the row is found by name: the investment description is the catalogue name
+  // or the title shown here; the component's service is the catalogue service. Only the first match goes; a row the rep renamed
+  // is left for them to remove. A custom item (no product id) removes only itself.
+  const removeRequirement = i => setFields(f => {
+    const req = f.requirements[i];
+    const next = { ...f, requirements: f.requirements.filter((_, n) => n !== i) };
+    if (!req || !req.id) return next;
+    const p = byId[req.id] || {};
+    const norm = s => String(s || '').trim().toLowerCase();
+    const dropFirst = (key, match) => {
+      if (!Array.isArray(f[key])) return;
+      const at = f[key].findIndex(match);
+      if (at >= 0) next[key] = f[key].filter((_, n) => n !== at);
+    };
+    const names = [p.name, req.title].map(norm).filter(Boolean);
+    dropFirst('productTerms', r => r.id === req.id);
+    dropFirst('investment', r => names.includes(norm(r.description)));
+    if (p.service) dropFirst('components', r => norm(r.service) === norm(p.service));
+    return next;
+  });
 
   async function refreshPreview(f = fields) {
     if (!f) return;
@@ -617,8 +662,10 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     </div>
   ) : (
     <div style={S.bizBar}>
-      <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}>
-        <ArrowLeft size={16} /> {step === 'edit' ? 'Change products' : 'Change business'}
+      {/* from the editor this goes back to the product list; Generate there makes a NEW proposal (new reference), this one is kept as it is */}
+      <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}
+        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays as it is in Generated Proposals.' : undefined}>
+        <ArrowLeft size={16} /> {step === 'edit' ? 'Pick other products (new proposal)' : 'Change business'}
       </button>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontWeight: 700, fontSize: '1.08rem', color: 'var(--text-main, #0f172a)' }}>{business.name}</div>
@@ -933,7 +980,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           {(logoHome === 'own' || (logoHome === 'about' && aboutRemoved)) && <Section title="Client Logo">{logoCard}</Section>}
 
-          <Section title="Cover & letter (pages 1–3)">
+          <Section title="Cover & letter">
             {logoHome === 'coverLetter' && logoCard}
             {field('Business name', 'companyName')}
             <div className="proposal-two-col" style={S.two}>{refField()}{field('Date (DD/MM/YYYY)', 'proposalDate')}</div>
@@ -948,37 +995,8 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <p style={S.meta}>The letter's closing line uses the Primary Contact name and number (Contact page section below).</p>
           </Section>
 
-          <Section title="Your requirements (page 6)">
-            {logoHome === 'requirements' && logoCard}
-            {fields.requirements.map((r, i) => (
-              <div key={i} style={S.card}>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={{ ...S.input, flex: 1, fontWeight: 600 }} value={r.title} onChange={e => setRow('requirements', i, 'title', e.target.value)} />
-                  <button style={S.del} onClick={() => delRow('requirements', i)} title="Remove"><Trash2 size={15} /></button>
-                </div>
-                <textarea rows={3} style={{ ...S.input, marginTop: 6 }} value={r.text} onChange={e => setRow('requirements', i, 'text', e.target.value)} />
-                <div style={S.meta}>{r.id ? 'Network diagram included' : 'No diagram (custom requirement)'}</div>
-                {r.id && diagramControls(r)}
-                {(byId[r.id]?.features || []).length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ ...S.meta, gap: 6, cursor: 'pointer', color: 'var(--text-main, #0f172a)', fontWeight: 600 }}>
-                      <input type="checkbox" checked={r.showFeatures !== false} onChange={e => setRow('requirements', i, 'showFeatures', e.target.checked)} />
-                      Show Key Features
-                    </label>
-                    {/* On by default; unticked = this product's Key Features are left out of the preview and the Word/PDF */}
-                    <ul style={{ ...S.featureList, opacity: r.showFeatures !== false ? 1 : 0.45 }}>
-                      {byId[r.id].features.map((f, n) => <li key={n}>{f}</li>)}
-                    </ul>
-                    {/* Read-only: exact wording from the Product & Solution Portfolio knowledge base, as it will print */}
-                  </div>
-                )}
-              </div>
-            ))}
-            <button style={S.add} onClick={() => addRow('requirements', { id: '', title: '', text: '' })}><Plus size={14} /> Add requirement</button>
-          </Section>
-
           {aboutRemoved ? <RemovedSection title="How we can help you" onRestore={() => setAboutRemoved(false)} /> : (
-          <Section title="How we can help you (page 7)" onRemove={() => setAboutRemoved(true)}>
+          <Section title="How we can help you" onRemove={() => setAboutRemoved(true)}>
             {logoHome === 'about' && logoCard}
             <div style={{ ...S.groupLabel, marginTop: 6 }}>Recommended SLT-MOBITEL products</div>
             {(fields.recommendations || []).map((r, i) => (
@@ -1006,6 +1024,43 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           </Section>
           )}
 
+          {/* the template prints these products, their text and diagrams under PROPOSED SOLUTION (there is no "requirements" page) */}
+          <Section title="Proposed solution">
+            {logoHome === 'requirements' && logoCard}
+            {fields.requirements.map((r, i) => (
+              <div key={i} style={S.card}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input style={{ ...S.input, flex: 1, fontWeight: 600 }} value={r.title} onChange={e => setRow('requirements', i, 'title', e.target.value)} />
+                  <button style={S.del} onClick={() => removeRequirement(i)} title={r.id ? 'Remove this product (also its investment row and terms)' : 'Remove'}><Trash2 size={15} /></button>
+                </div>
+                <textarea rows={3} style={{ ...S.input, marginTop: 6 }} value={r.text} onChange={e => setRow('requirements', i, 'text', e.target.value)} />
+                <div style={S.meta}>{r.id ? 'Network diagram included' : 'No diagram (custom item)'}</div>
+                {r.id && diagramControls(r)}
+                {(byId[r.id]?.features || []).length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <label style={{ ...S.meta, gap: 6, cursor: 'pointer', color: 'var(--text-main, #0f172a)', fontWeight: 600 }}>
+                      <input type="checkbox" checked={r.showFeatures !== false} onChange={e => setRow('requirements', i, 'showFeatures', e.target.checked)} />
+                      Show Key Features
+                    </label>
+                    {/* On by default; unticked = this product's Key Features are left out of the preview and the Word/PDF */}
+                    <ul style={{ ...S.featureList, opacity: r.showFeatures !== false ? 1 : 0.45 }}>
+                      {byId[r.id].features.map((f, n) => <li key={n}>{f}</li>)}
+                    </ul>
+                    {/* Read-only: exact wording from the Product & Solution Portfolio knowledge base, as it will print */}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select style={{ ...S.input, flex: '1 1 180px', marginBottom: 8 }} value="" disabled={addingProduct} onChange={e => addProduct(e.target.value)}>
+                <option value="">{addingProduct ? 'Adding…' : '+ Add product…'}</option>
+                {catalogue.filter(p => !fields.requirements.some(r => r.id === p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button style={S.add} onClick={() => addRow('requirements', { id: '', title: '', text: '' })}><Plus size={14} /> Add custom item</button>
+            </div>
+            <p style={S.meta}>An added product also gets a row in Your investment and its terms in Terms and conditions (fill in the prices there); removing a product removes those too.</p>
+          </Section>
+
           <Section title="Your investment (LKR)">
             {logoHome === 'investment' && logoCard}
             {fields.investment.map((r, i) => (
@@ -1031,8 +1086,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
               <label key={r.id || i} style={S.label}>
                 <span>{i + 1}. {r.name}</span>
                 <textarea rows={5} style={S.input} value={r.terms || ''} onChange={e => setRow('productTerms', i, 'terms', e.target.value)} />
+                {/* Removes only this product's terms from the document; the product itself stays in Proposed solution */}
+                <button type="button" style={{ ...S.del, marginTop: 4 }} onClick={() => delRow('productTerms', i)}><Trash2 size={14} /> Remove these terms</button>
               </label>
-            )) : <p style={S.meta}>The terms of each product are taken from the product catalogue when the document is made. Generate the proposal again to edit them here.</p>}
+            )) : Array.isArray(fields.productTerms)
+              ? <p style={S.meta}>No product terms are printed. Adding a product in Proposed solution adds its terms here.</p>
+              : <p style={S.meta}>The terms of each product are taken from the product catalogue when the document is made. Generate the proposal again to edit them here.</p>}
             <p style={S.meta}>Each product's own terms, printed under its name in the template's product terms section (if the template has one). Edit them for this proposal only; clear a box and that product prints no terms.</p>
           </Section>
 
@@ -1114,7 +1173,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
                 </button>
               </div>
 
-              {[['Cover', 'cover'], ['Letter', 'letter'], ['Requirements', 'requirements'], ['About', 'about'], ['Solution', 'solution'], ['Investment', 'investment']].map(([label, key]) => {
+              {[['Cover', 'cover'], ['Letter', 'letter'], ['How we can help', 'about'], ['Proposed solution', 'requirements'], ['Solution', 'solution'], ['Investment', 'investment']].map(([label, key]) => {
                 const page = preview.url ? preview.pages[key] : 0;
                 if (viewMode === 'pdf' && preview.url && !page) return null; // section not found in this template's PDF: no chip
                 return (
@@ -1329,10 +1388,41 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
           </div>
         </div>
 
+        {/* Section: About You & How We Can Help (left out when the rep removed it) */}
+        {!(fields.removedSections || []).includes('about') && <div id="proposal-sec-about" style={{ padding: '28px 36px', borderBottom: border }}>
+          <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 12 }}>
+            HOW WE CAN HELP YOU
+          </div>
+          {/* Client logo, centred directly above the about text, as {%client_logo} sits above {@aboutXml} in the template */}
+          {fields.leadLogo && (
+            <div style={{ textAlign: 'center', marginBottom: 14 }}>
+              <img src={fields.leadLogo} alt={fields.companyName} style={{ maxWidth: '30%', height: 'auto', objectFit: 'contain' }} onError={(e) => { e.target.style.display = 'none'; }} />
+            </div>
+          )}
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
+            Recommended SLT-MOBITEL Products for Your Operations:
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+            {(fields.recommendations || []).map((rec, i) => (
+              <div key={i} style={{ padding: '10px 12px', background: '#f8fafc', border: border, borderRadius: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <strong style={{ fontSize: '0.86rem', color: navy }}>{byId[rec.id]?.name || rec.name || rec.id}</strong>
+                  {rec.highPriority && (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4 }}>
+                      HIGH PRIORITY
+                    </span>
+                  )}
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>{rec.reason || byId[rec.id]?.description || ''}</p>
+              </div>
+            ))}
+          </div>
+        </div>}
+
         {/* Section: Requirements */}
         <div id="proposal-sec-requirements" style={{ padding: '28px 36px', borderBottom: border }}>
           <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 16 }}>
-            YOUR REQUIREMENTS & SOLUTION ARCHITECTURE
+            PROPOSED SOLUTION
           </div>
           {(fields.requirements || []).map((r, i) => {
             const product = byId[r.id];
@@ -1376,37 +1466,6 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
             );
           })}
         </div>
-
-        {/* Section: About You & How We Can Help (left out when the rep removed it) */}
-        {!(fields.removedSections || []).includes('about') && <div id="proposal-sec-about" style={{ padding: '28px 36px', borderBottom: border }}>
-          <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 12 }}>
-            HOW WE CAN HELP YOU
-          </div>
-          {/* Client logo, centred directly above the about text, as {%client_logo} sits above {@aboutXml} in the template */}
-          {fields.leadLogo && (
-            <div style={{ textAlign: 'center', marginBottom: 14 }}>
-              <img src={fields.leadLogo} alt={fields.companyName} style={{ maxWidth: '30%', height: 'auto', objectFit: 'contain' }} onError={(e) => { e.target.style.display = 'none'; }} />
-            </div>
-          )}
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
-            Recommended SLT-MOBITEL Products for Your Operations:
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
-            {(fields.recommendations || []).map((rec, i) => (
-              <div key={i} style={{ padding: '10px 12px', background: '#f8fafc', border: border, borderRadius: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <strong style={{ fontSize: '0.86rem', color: navy }}>{byId[rec.id]?.name || rec.name || rec.id}</strong>
-                  {rec.highPriority && (
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4 }}>
-                      HIGH PRIORITY
-                    </span>
-                  )}
-                </div>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>{rec.reason || byId[rec.id]?.description || ''}</p>
-              </div>
-            ))}
-          </div>
-        </div>}
 
         {/* Section: Investment */}
         <div id="proposal-sec-investment" style={{ padding: '28px 36px', borderBottom: border }}>
