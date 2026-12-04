@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 // React hooks for state, effects, memoised lists and DOM refs
 import axios from 'axios';
 import { useBlocker } from 'react-router-dom';
@@ -206,6 +206,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const [viewMode, setViewMode] = useState('pdf');
   // 'pdf' (the real document: running header with the reference, page numbers) | 'doc' (interactive live document sheet).
   // The PDF is the starting view (Phase 2 #10); Document View is a button, and the fallback when the PDF cannot be made.
+  const [sectionSignal, setSectionSignal] = useState({ n: 0, open: true }); // Expand all / Collapse all for the edit sections
   const [jump, setJump] = useState({ page: 1, n: 0 });
   // Page the preview is showing; n changes on every chip click so the viewer reloads at that page
   const [mobileStep3Tab, setMobileStep3Tab] = useState('editor');
@@ -921,9 +922,15 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
 
       <div className="proposal-split-container" style={S.split}>
         <div className={`proposal-split-left ${mobileStep3Tab === 'preview' ? 'mobile-hidden-pane' : ''}`} style={S.left}>
-          <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <div style={S.h2}>Edit proposal</div>
-          <p style={{ ...S.meta, marginBottom: 12 }}>Click Refresh preview to see your edits in the PDF.</p>
+          <p style={{ ...S.meta, marginBottom: 8 }}>Click Refresh preview to see your edits in the PDF.</p>
+          {/* outside the disabled fieldset, so they also work on a view-only proposal */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
+            <button type="button" onClick={() => setSectionSignal(x => ({ n: x.n + 1, open: true }))} style={S.sectionAllBtn}>Expand all</button>
+            <button type="button" onClick={() => setSectionSignal(x => ({ n: x.n + 1, open: false }))} style={S.sectionAllBtn}>Collapse all</button>
+          </div>
+          <SectionSignal.Provider value={sectionSignal}>
+          <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           {(logoHome === 'own' || (logoHome === 'about' && aboutRemoved)) && <Section title="Client Logo">{logoCard}</Section>}
 
           <Section title="Cover & letter (pages 1–3)">
@@ -1061,6 +1068,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <p style={S.meta}>An empty line prints the dotted line for the customer to fill in by hand.</p>
           </Section>
           </fieldset>
+          </SectionSignal.Provider>
         </div>
 
         <div className={`proposal-split-right ${mobileStep3Tab === 'editor' ? 'mobile-hidden-pane' : ''}`} style={S.right}>
@@ -1468,16 +1476,25 @@ function ProductRow({ p, on, onToggle, accent }) {
   );
 }
 
+// Expand all / Collapse all (Phase 2 #8): every Section follows the latest signal { n, open } (n changes on each click)
+const SectionSignal = createContext({ n: 0, open: true });
+
 function Section({ title, closed = false, onRemove = null, children }) {
   const [open, setOpen] = useState(!closed);
+  const signal = useContext(SectionSignal);
+  useEffect(() => { if (signal.n) setOpen(signal.open); }, [signal]);
+  // the header is a role="button" div, not a <button>: the form's <fieldset disabled> (view-only proposals) would disable a button,
+  // and opening / closing a section must still work there
+  const toggle = () => setOpen(o => !o);
   // Collapsible group of edit fields; onRemove adds a "Remove section" button next to the title (the whole section then leaves the proposal)
   return (
     <div style={S.group}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <button style={S.groupToggle} onClick={() => setOpen(o => !o)}>
+        <div role="button" tabIndex={0} aria-expanded={open} style={S.groupToggle} onClick={toggle}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           <span style={{ flex: 1, textAlign: 'left' }}>{title}</span>
-        </button>
+        </div>
         {onRemove && (
           <button type="button" onClick={onRemove} title="Remove this whole section from the proposal"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto', padding: '4px 9px', borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
@@ -1522,6 +1539,7 @@ const S = {
   h2: { fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main, #0f172a)' },
   group: { border: BORDER, borderRadius: 12, padding: 8, marginBottom: 10, background: '#fff' },
   groupHead: { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.88rem', padding: '4px 6px 8px', color: 'var(--text-main, #0f172a)' },
+  sectionAllBtn: { padding: '4px 10px', fontSize: '0.78rem', fontWeight: 600, border: BORDER, borderRadius: 8, background: '#fff', color: '#334155', cursor: 'pointer' },
   groupToggle: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', border: 'none', background: 'transparent', padding: 6, fontWeight: 600, fontSize: '0.92rem', cursor: 'pointer', color: 'var(--text-main, #0f172a)' },
   count: { color: '#fff', borderRadius: 999, fontSize: '0.72rem', padding: '1px 8px' },
   productGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8, padding: '4px 2px' },
