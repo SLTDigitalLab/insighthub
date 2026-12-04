@@ -33,10 +33,15 @@ function docxToPdf(docxBuffer) {
   return job;
 }
 
+// PDF_SKIP_WORD=1 in backend/.env: never start Microsoft Word (no PDF through Word, no contents refresh); LibreOffice makes the PDFs.
+// For a machine where Word is installed but hangs. Off by default.
+const skipWord = () => process.env.PDF_SKIP_WORD === '1';
+
 const WORD_PDF_SCRIPT = path.join(__dirname, '..', '..', 'scripts', 'convert_docx_to_pdf_word.ps1');
 
 function convertWithWordComToPdf(docxPath, pdfPath) {
   return new Promise((resolve, reject) => {
+    if (skipWord()) return reject(new Error('Word skipped (PDF_SKIP_WORD=1)'));
     if (process.platform !== 'win32' || !fs.existsSync(WORD_PDF_SCRIPT)) {
       return reject(new Error('Word COM PDF script unavailable'));
     }
@@ -62,7 +67,7 @@ function convertDocxToPdf(docxBuffer) {
       fs.rmSync(dir, { recursive: true, force: true });
       return resolve(pdfBytes);
     } catch (wordErr) {
-      console.warn('[proposal/pdf] Native Word COM PDF conversion skipped, trying LibreOffice:', wordErr.message);
+      if (!skipWord()) console.warn('[proposal/pdf] Native Word COM PDF conversion skipped, trying LibreOffice:', wordErr.message);
     }
 
     // 2. Fallback to LibreOffice if Word COM is unavailable
@@ -87,10 +92,10 @@ function convertDocxToPdf(docxBuffer) {
 }
 
 // A generated .docx with its table of contents rebuilt by Word (this document's page numbers, the template's "TOC 1" look), or the same
-// buffer when Word is not available / fails: it never stops a proposal. PROPOSAL_UPDATE_CONTENTS=0 switches it off.
+// buffer when Word is not available / fails: it never stops a proposal. PROPOSAL_UPDATE_CONTENTS=0 or PDF_SKIP_WORD=1 switches it off.
 const TOC_SCRIPT = path.join(__dirname, '..', '..', 'scripts', 'update_docx_contents_word.ps1');
 function refreshContents(docxBuffer) {
-  if (process.env.PROPOSAL_UPDATE_CONTENTS === '0' || process.platform !== 'win32' || !fs.existsSync(TOC_SCRIPT)) return Promise.resolve(docxBuffer);
+  if (process.env.PROPOSAL_UPDATE_CONTENTS === '0' || skipWord() || process.platform !== 'win32' || !fs.existsSync(TOC_SCRIPT)) return Promise.resolve(docxBuffer);
   const job = pdfQueue.then(() => new Promise(resolve => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ih-toc-'));
     const src = path.join(dir, 'in.docx');
