@@ -203,8 +203,9 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const [preview, setPreview] = useState({ url: '', pages: {}, fields: null });
   // Last good preview: blob URL of the PDF, section pages, and the fields it was made from
   const [previewError, setPreviewError] = useState('');
-  const [viewMode, setViewMode] = useState('doc');
-  // 'doc' (interactive live document sheet) | 'pdf' (LibreOffice PDF iframe)
+  const [viewMode, setViewMode] = useState('pdf');
+  // 'pdf' (the real document: running header with the reference, page numbers) | 'doc' (interactive live document sheet).
+  // The PDF is the starting view (Phase 2 #10); Document View is a button, and the fallback when the PDF cannot be made.
   const [jump, setJump] = useState({ page: 1, n: 0 });
   // Page the preview is showing; n changes on every chip click so the viewer reloads at that page
   const [mobileStep3Tab, setMobileStep3Tab] = useState('editor');
@@ -500,6 +501,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
+  // The PDF view with no PDF yet (a reloaded tab, or the first preview still to start): make it, once. A failure switches to
+  // Document View (refreshPreview), so this never repeats on its own.
+  useEffect(() => {
+    if (mode || step !== 'edit' || !fields || viewMode !== 'pdf' || preview.url || previewing || previewError) return;
+    refreshPreview();
+  }, [mode, step, viewMode, preview.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const previewStale = !!preview.url && preview.fields !== fields;
   // The rep edited something since the last refresh
 
