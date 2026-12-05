@@ -299,14 +299,15 @@ export const getProductSolutionProposal = async (refNo, email) => {
   return response.data;
 };
 
-export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo) => {
-  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo }, { headers: proposalAuth(email), timeout: 30000 });
+// diagrams: undefined = unchanged, else product id -> the rep's own network diagram for this proposal ({} = all back to the defaults)
+export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo, diagrams) => {
+  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagrams }, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // Returns a Blob (Word or PDF)
-export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo }, email) => {
-  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
+export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagrams }, email) => {
+  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo, diagrams }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
   return response.data;
 };
 

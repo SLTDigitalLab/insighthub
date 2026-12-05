@@ -20,6 +20,7 @@ const { removeSectionByTag } = require('./sectionRemovalService');
 // Two things a text value cannot carry are picture-based, and are decided by the AI workflow at generation time, not by this code:
 //   fields.__meta.diagramTags : the raw-XML tags that hold the network diagrams of the selected products (the workflow names them from the
 //                               tag's context); they are filled with the diagrams of the proposal's products (ooxml.diagramsXml)
+//   fields.__meta.diagramOverrides : product id -> the picture the rep uploaded for this proposal instead of the product's default
 //   fields.__meta.leadLogo    : a logo (none is looked up in this flow; an older proposal keeps its own) for the template's {%client_logo} picture (logoService), when it has one
 // __meta is not a template tag: the edit screen never shows it and it is kept as it is when the proposal is saved.
 
@@ -58,7 +59,8 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
     const diagramTags = new Set(Array.isArray(meta.diagramTags) ? meta.diagramTags.map(String) : []);
     if (diagramTags.size) {
       const chosen = (products || []).map(p => PRODUCT_BY_ID[p && p.id]).filter(Boolean);
-      const images = await resolveDiagrams({ requirements: chosen.map(p => ({ id: p.id })) }); // stored default pictures, as the product flow uses
+      // the rep's own picture for this proposal (meta.diagramOverrides, Phase 2 #12), else the product's stored default, as the product flow uses
+      const images = await resolveDiagrams({ requirements: chosen.map(p => ({ id: p.id })), diagramOverrides: isObj(meta.diagramOverrides) ? meta.diagramOverrides : {} });
       const xml = diagramsXml(zip, chosen.map(p => (images[p.id] ? { ...p, _image: images[p.id] } : p)));
       flat.filter(t => t.type === 'rawXml' && diagramTags.has(t.name)).forEach(t => { data[t.name] = xml; });
     }

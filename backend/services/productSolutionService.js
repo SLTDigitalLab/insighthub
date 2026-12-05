@@ -12,6 +12,7 @@ const draftSvc = require('./draftService');
 const { resolveRep, colomboDate } = draftSvc;
 const structured = require('./structuredTextService');
 const logoSvc = require('./proposalLogoService');
+const diagramSvc = require('./diagramService');
 const { wording } = require('../proposal/renderSettings');
 const { META_KEY } = require('./productSolutionRenderService');
 
@@ -177,6 +178,7 @@ function finish(schema, result, ref, previousMeta = {}) {
   // No logo is looked up for the Excel customer: the logo tag stays empty (a proposal saved earlier keeps the logo it already had)
   if (previousMeta.leadLogo) meta.leadLogo = previousMeta.leadLogo;
   if (previousMeta.leadLogoSize) meta.leadLogoSize = previousMeta.leadLogoSize;
+  if (isObj(previousMeta.diagramOverrides)) meta.diagramOverrides = previousMeta.diagramOverrides; // Regenerate keeps the diagrams the rep changed
   return { ...values, [META_KEY]: meta };
 }
 
@@ -220,7 +222,7 @@ async function extract({ uploadId, sheetName, user, productIds }) {
   const stored = docs.saveSource(docs.keyOf(saved), buffer);
   const proposal = proposalStorage.updateProposal(saved.id, p => ({ ...p, solution: { ...p.solution, sourceFile: stored } }));
   solution.removePending(id);
-  return { proposal: docs.normalize(proposal), schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
+  return { proposal: docs.normalize(proposal), schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, diagramPlace: diagramPlaceOf(proposal, schema) };
 }
 
 function getProposal(id) {
@@ -228,8 +230,18 @@ function getProposal(id) {
   if (!proposal || proposal.proposalType !== 'productSolution') throw fail(404, 'Product + Solution proposal not found');
   const entry = (proposal.templateId && store.get(proposal.templateId)) || store.getActive(store.PS_TYPE);
   const schema = entry ? schemaSvc.buildSchema(entry.tags) : [];
-  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema) };
+  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema), diagramPlace: diagramPlaceOf(proposal, schema) };
 }
+
+// Where the products' network diagrams print (Phase 2 #12): the section of the first diagram tag the workflow named for this proposal,
+// so the edit screen shows "Change diagram" there. null = this proposal prints no diagrams (no diagram tag, or no products).
+function diagramPlaceOf(proposal, schema) {
+  const meta = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : {};
+  const names = Array.isArray(meta.diagramTags) ? meta.diagramTags.map(String) : [];
+  const tag = schema.find(t => names.includes(t.name));
+  return tag && (proposal.products || []).length ? { section: tag.section || '' } : null;
+}
+const productIdsOf = proposal => (proposal.products || []).map(p => (typeof p === 'object' ? p.id : p)).filter(Boolean);
 
 const ownRefOf = proposal => refService.sanitizeProductSolutionRef(proposal.refNo);
 
@@ -258,17 +270,18 @@ async function regenerate(id, user) {
     templateVersion: template.version,
     solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: fields, notes: grid.notes, regeneratedAt: new Date().toISOString() },
   }), { reason: 'revision', userEmail: (user && user.email) || '', force: true });
-  return { proposal: revised && revised.proposal, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
+  return { proposal: revised && revised.proposal, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, diagramPlace: revised && revised.proposal ? diagramPlaceOf(revised.proposal, schema) : null };
 }
 
 // An edit from the editor. Only the template's tags are taken from the form; the picture meta stays as stored; the reference placeholder
 // keeps the proposal's own reference. A new version is created only when the content really changed (proposalStorage.reviseProposal).
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo (proposalLogoService.js)
-function saveFields(id, { fields, companyName, logo }, userEmail = '') {
+// diagrams: undefined = unchanged, else the whole map product id -> the rep's own diagram ({} = all back to the defaults; diagramService.withOverrides)
+async function saveFields(id, { fields, companyName, logo, diagrams }, userEmail = '') {
   const { proposal, schema } = getProposal(id);
   const stored = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : null;
   const values = schemaSvc.applyReference(schema, schemaSvc.sanitize(schema, fields), ownRefOf(proposal), false, true);
-  const meta = logoSvc.withLogo(stored, logo);
+  const meta = await diagramSvc.withOverrides(logoSvc.withLogo(stored, logo), diagrams, productIdsOf(proposal));
   if (logoSvc.hasKeys(meta)) values[META_KEY] = meta;
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
     ...p,
@@ -278,4 +291,4 @@ function saveFields(id, { fields, companyName, logo }, userEmail = '') {
   return revised && revised.proposal;
 }
 
-module.exports = { extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };
+module.exports = { productIdsOf, extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };
