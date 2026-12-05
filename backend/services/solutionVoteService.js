@@ -9,8 +9,10 @@ const { sanitize, GROUP_FLAG } = require('./solutionSchemaService');
 //   loop WITH a nested loop (terms style) : when runs disagree, the UNION of the rows of all runs, matched by the text of the first
 //                                           field; a matched row takes the version with the most nested lines; rows are ordered by
 //                                           where their label first appears in the sheet (run order when it is not found)
-//   other loops (priced tables)           : when runs disagree, the run with the most rows (a dropped row is the usual error)
-//   a loop whose chosen rows are backed by fewer than 2 runs is reported, so the edit screen can ask for a check
+//   other loops (priced tables)           : when runs disagree, the version at least 2 runs agree on; when every run differs, the
+//                                           run with the most rows
+//   a priced table the runs disagree on is always reported (a terms-style table: when its merged rows are backed by fewer than
+//   2 runs), so the edit screen asks for a check
 //
 // Values are compared after trimming, ignoring case, repeated spaces and thousands separators (1,000.50 = 1000.50).
 // A run that failed is not passed in: with one answer left, that answer is used as it is.
@@ -95,14 +97,16 @@ function vote(answers, schema, grid = { cells: [] }) {
         win = union.length ? Math.min(...union.map(x => x.run)) : 0;
         how = 'union of the runs';
       } else {
-        // most rows; on a tie the version more runs agree on, then the earliest run
-        let best = 0;
-        clear.forEach((v, i) => {
-          const c = rowCount(v[tag.name]); const b = rowCount(clear[best][tag.name]);
-          if (c > b || (c === b && backers(i) > backers(best))) best = i;
-        });
-        win = best;
-        how = 'most rows';
+        // the version at least 2 runs agree on (one run adding a row that is not there, e.g. an optional item copied into the main
+        // table, is outvoted); only when every run differs: the most rows, on a tie the earliest run (a dropped row is the other usual error)
+        const agreed = biggest(groupsOf(sigs, sigs.map((s, i) => i)));
+        if (agreed) { win = agreed[0]; how = `${agreed.length}/${n} agree`; }
+        else {
+          let best = 0;
+          clear.forEach((v, i) => { if (rowCount(v[tag.name]) > rowCount(clear[best][tag.name])) best = i; });
+          win = best;
+          how = 'all differ, most rows';
+        }
       }
     }
 
@@ -112,7 +116,8 @@ function vote(answers, schema, grid = { cells: [] }) {
       if (!sigs.some((s, i) => s === chosen && backers(i) >= 2)) disagreements.push(tag.name);
     } else {
       if (tag.name in answers[win].values) values[tag.name] = answers[win].values[tag.name]; // the raw value, so unknown keys can still be reported
-      if (tag.type === 'loop' && n > 1 && !allEqual && backers(win) < 2) disagreements.push(tag.name);
+      // any disagreement on a table is reported, even when 2 runs agree: they may both have dropped a row the third one read
+      if (tag.type === 'loop' && n > 1 && !allEqual) disagreements.push(tag.name);
     }
     log.push({ tag: tag.name, winner: union ? 'union' : win + 1, how, unanimous });
   });

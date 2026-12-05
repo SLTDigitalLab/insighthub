@@ -212,14 +212,20 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     assert.strictEqual(voteSvc.vote([run('only', 'one')], sch).raw.values.t, 'only', 'a single run is used as it is');
     assert.deepStrictEqual(v.log.find(x => x.tag === 't'), { tag: 't', winner: 1, how: '2/3 agree', unanimous: false });
   });
-  await ok('voting: loops take the rows 2 runs agree on, else the run with most rows and a disagreement note', () => {
+  await ok('voting: loops take the rows 2 runs agree on, else the run with most rows; any disagreement is noted', () => {
     const sch = schemaSvc.buildSchema([{ name: 'rows', type: 'loop', context: '', children: [{ name: 'a', type: 'text', context: '' }, { name: 'b', type: 'text', context: '' }] }]);
     const run = rows => ({ values: { rows }, meta: {}, missing: ['x'], userSource: [] });
     const full = [{ a: 'One', b: '1,000.00' }, { a: 'Two', b: '2' }];
     const same = [{ a: ' one ', b: '1000.00' }, { a: 'TWO', b: '2' }];
     let v = voteSvc.vote([run(full), run([full[0]]), run(same)], sch);
-    assert.strictEqual(v.raw.values.rows.length, 2); assert.deepStrictEqual(v.disagreements, []);
+    assert.strictEqual(v.raw.values.rows.length, 2); assert.deepStrictEqual(v.disagreements, ['rows'], 'noted even when 2 runs agree (they may both have dropped a row)');
     assert.strictEqual(v.log[0].winner, 1);
+    assert.deepStrictEqual(voteSvc.vote([run(full), run(full), run(same)], sch).disagreements, [], 'runs that mean the same rows: no note');
+    // one run copies a row that is not there (an optional item into the main table): the 2 agreeing runs win over the run with more rows
+    const extra = [...full, { a: 'Installation', b: '27,000.00' }];
+    v = voteSvc.vote([run(full), run(extra), run(same)], sch);
+    assert.deepStrictEqual(v.raw.values.rows.map(r => r.a), ['One', 'Two'], 'the extra row is outvoted');
+    assert.deepStrictEqual(v.disagreements, ['rows']);
     v = voteSvc.vote([run([full[0]]), run(full), run([{ a: 'Three', b: '3' }])], sch);
     assert.strictEqual(v.raw.values.rows.length, 2, 'most rows wins when nobody agrees');
     assert.strictEqual(v.log[0].winner, 2);
@@ -266,7 +272,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     let r = await solution.runAgent({ grid: g, schema, rep: repU, refNo: 'R1', today: 'T', runs: 3 });
     assert.strictEqual(agentCalls.length, 3);
     assert.strictEqual(r.values.boq_rows.length, 2); assert.strictEqual(r.runs.succeeded, 3); assert.strictEqual(r.timing.runsMs.length, 3);
-    assert.ok(r.votes.find(v => v.tag === 'boq_rows' && v.winner === 1 && v.how === 'most rows'));
+    assert.ok(r.votes.find(v => v.tag === 'boq_rows' && v.winner === 1 && v.how === '2/3 agree'));
     // one run fails: the other two are voted
     agentCalls = [];
     agentAnswer = [new Error('boom'), ans('ACME', r1), ans('ACME', [r1[0]])];
