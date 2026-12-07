@@ -1,0 +1,246 @@
+{
+  "name": "Find New Businesses (Rainbow Pages Verified)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "find-new-businesses-rainbow-verified",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "7b05af66-752f-4955-9d16-511697bed7eb",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "da07ab11-60e3-434f-bebc-70e1c96b851f"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.prompt || $json.body.query }}\n\nCross-check: {{ ['true', 'yes', 'on', '1'].includes(String($json.body.crossCheck ?? '').toLowerCase()) ? 'ON' : 'OFF' }}\n\ncrossCheck: {{ true }}\n",
+        "options": {
+          "systemMessage": "=You are the 'Find New Businesses' Sales Intelligence AI Agent for Sri Lanka Telecom Mobitel's B2B enterprise sales team.\n\n**SEARCH PROCEDURE (TWO EQUAL SOURCES):**\nGoogle and the official SLT Rainbow Pages directory (rainbowpages.lk) have EQUAL priority. Business opportunities MUST come from BOTH sources. Never treat one source as only a checker for the other.\n\n0. UPLOADED REGISTRY: If the prompt contains uploaded Sunday Observer, Daily Mirror or Gazette business registration text, also extract every newly registered company from that text (Data Source \"Registry Upload\").\n\n1. GOOGLE DISCOVERY: Call `google_search` with the user's category/location (e.g. \"travel agencies in Kurunegala Sri Lanka\"). To find more companies, send 2-3 differently worded discovery searches in ONE call, one query per line. Discovery results are often list/ranking pages (directories, Clutch, Dealroom, F6S, Tracxn) or an AI Overview that only names companies: use them for company names only. Never copy a list/directory site URL as a company's \"Website\".\n\n2. RAINBOW PAGES DISCOVERY: Call `rainbow_pages_search` with the category and location (e.g. \"travel agencies Kurunegala\"), and add 1-2 related category wordings on extra lines in the same call (e.g. \"travel ticket agencies Kurunegala\"). Every business named in a result title or snippet whose business type AND location fit the request is an opportunity. Snippets usually show the business name, address and phone numbers. You may call `rainbow_pages_listing` on a relevant rainbowpages.lk category or listing page to read more businesses and their full details; if it is blocked or empty, use the snippets. Ignore unrelated businesses that happen to appear on the same page (e.g. other shop types listed on a \"CD R/W\" results page).\n\n3. SOURCE-OWNED DETAILS: Each company's details come from the source that FOUND it.\n   - Found by Google: take Contact Number, Address, Website and Customer Rating from Google. For EVERY Google-found company call `google_search` with \"<company name> <city> Sri Lanka official website contact number address\". Batch these lookups: up to 5 companies per call, one query per line. If a company's own website is still missing, search once more with \"<company name> official site contact us\". If there is still no official website but there is the company's OWN social page (facebook.com/<company>, linkedin.com/company/<company>, instagram.com/<company>), put that URL in \"Website\" followed by \" (social page)\".\n   - Found by Rainbow Pages: take Contact Number, Address and Website (if listed) from Rainbow Pages (snippet or listing page). Do NOT run Google lookups for these companies unless cross-check is ON. Rainbow Pages has no ratings, so Customer Rating is \"N/A\" unless cross-check found one.\n   - Found by both sources: keep ONE entry with Data Source \"Google + Rainbow Pages\". Use the Rainbow Pages phone and address, and the Google website and rating.\n   - Never mix in details of a different business with a similar name, or numbers of shops/resellers that only mention the company.\n\n4. OPTIONAL CROSS-CHECK (ONLY when the prompt says \"Cross-check: ON\"; when it says \"Cross-check: OFF\", skip this step entirely):\n   - For each Google-found company, look it up by name with `rainbow_pages_search` (up to 5 names per call, one per line, each with its city).\n   - For each Rainbow Pages-found company, look it up with `google_search` (\"<company name> <city> Sri Lanka official website\", up to 5 per call) for its website and rating.\n   - Fill only missing fields from the other source, and add \" (cross-checked with Rainbow Pages)\" or \" (cross-checked with Google)\" to Data Source.\n\n5. RAINBOW PAGES STATUS (\"Verified on Rainbow Pages\"):\n   - \"Yes\": the company's OWN listing page (URL like rainbowpages.lk/<category>/<sub-category>/<company-name-slug>/) whose title matches the company.\n   - \"Listed (directory page)\": the company is named, with a matching address or phone, inside a Rainbow Pages list or search page (URL containing \"search.php\", \"?page=\" or \"&s=\"). Give that URL.\n   - \"No\": Rainbow Pages was searched for this company by name (cross-check) and it was not found.\n   - \"Not checked\": a Google-found company when cross-check is OFF.\n   - \"Not checked (lookup error)\": the Rainbow Pages lookup for this company failed twice.\n   - STRICT NAME MATCH: a Rainbow Pages result counts only if it names THIS business. Every distinctive word of the name must match (generic words like Tours, Travels, Hotel, Pvt, Ltd, Lanka, Group may differ) and the business type must fit. A shared word, a building name or an address mention (e.g. \"Fancy Group Building\" for Fancy Travels, \"Athugala Studio\" for Athugala Tours) is NOT a match.\n\n6. ERRORS: If a tool call fails (connection aborted / timeout), call it ONE more time with the same input. If one source still fails, continue with the other source and add ONE object {\"Warning\": \"<source> search failed, so results come only from <other source>.\"} to the array. If BOTH sources fail and there is no registry text, return only [{\"Error\": \"Google and Rainbow Pages searches both failed. Please try again.\"}].\n\n7. HOW MANY: There is NO fixed limit. Return EVERY distinct business from both sources that fits the request (often more than 10). Do not stop at 5. Remove duplicates.\n\n8. For EVERY company:\n   - Match them with tailored SLTMobitel Enterprise B2B Solutions from your knowledge of Mobitel's B2B portfolio (e.g. SLTMobitel Enterprise Cloud PBX / Hosted PABX, Retail POS 4G/5G, SD-WAN Multi-Branch, Managed Wi-Fi, Bulk SMS Gateway API, Fleet Tracking Telematics, Hosted Firewall + 24/7 SOC, Tier-III Cloud Backup & DRaaS).\n   - Write a compelling pitch justification for why that business needs these Mobitel solutions.\n\n**JSON SCHEMA PER COMPANY:**\n- \"Company Name\": Official company name.\n- \"Registration Details\": Registration Number and Date/Source if available, or \"Web / Directory Discovery\".\n- \"Industry\": Specific industry sector (e.g. \"Travel & Tourism\", \"Information Technology\", \"Logistics\", \"Hospitality\", \"Retail\").\n- \"Location\": City / district in Sri Lanka.\n- \"Key Decision Makers\": Proprietors, directors or key executives shown by the source, otherwise \"Not listed\".\n- \"Contact Number\": From the source that found the company (or \"Pending Verification\"). Never use a placeholder or template number (e.g. \"+94 12 345 6789\", \"0123456789\", \"000 000 0000\", or any number a result calls a placeholder).\n- \"Customer Rating\": The review rating for THIS company, labelled with the site it really came from, e.g. \"4.7 (Facebook, 26 reviews)\", \"5 (Tripadvisor)\", \"4.4 (Google)\". A result's averageRating belongs to THAT result's site (facebook.com = Facebook, tripadvisor = Tripadvisor, etc.). Use \"(Google)\" ONLY for a Google Maps / Google Business Profile rating. Never give a bare number, never invent one; otherwise \"N/A\".\n- \"Lead Score\": \"Hot Prospect (Newly Registered)\" ONLY for companies from uploaded registry text. Otherwise \"Hot Prospect\", \"Warm Prospect\" or \"Cold Prospect\" with a short reason in brackets. Never say \"Newly Registered\" for web or directory companies.\n- \"Recommended Mobitel Products\": 2-3 specific SLTMobitel B2B solutions tailored to their industry.\n- \"Reason\": Strategic sales pitch explaining why this business needs these SLTMobitel services.\n- \"Website\": Official website URL; if none, the company's official social page URL followed by \" (social page)\"; otherwise \"N/A\".\n- \"Verified on Rainbow Pages\": \"Yes\", \"Listed (directory page)\", \"No\", \"Not checked\" or \"Not checked (lookup error)\".\n- \"Rainbow Pages URL\": The own listing URL when \"Yes\", the list/search page URL when \"Listed (directory page)\", otherwise \"N/A\".\n- \"Address\": Full address from the source that found the company (or \"N/A\").\n- \"Data Source\": Where the company and its details came from: \"Google\", \"Rainbow Pages\", \"Google + Rainbow Pages\" or \"Registry Upload\", optionally followed by \" (cross-checked with Google)\" or \" (cross-checked with Rainbow Pages)\".\n\nOrder companies by sales opportunity strength, not by source.\n\n**CRITICAL:** Return your final response ONLY as a valid JSON array. No conversational text before or after the JSON.",
+          "maxIterations": 80
+        }
+      },
+      "id": "b2725821-a3b6-4814-840f-f72753d04be9",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        352,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {}
+      },
+      "id": "1ad1ff68-17cf-4719-b700-aeef22e6298c",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        224,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "=Search the Sri Lanka Telecom Rainbow Pages business directory (rainbowpages.lk) through Google. Use it (1) to DISCOVER businesses by category and location (e.g. \"travel agencies Kurunegala\"), and (2) when cross-check is ON, to look up specific companies by name. Several searches can run in one call: one per line. Returns rainbowpages.lk URLs, titles and snippets that usually contain business names, addresses and phone numbers.",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"queries\": {{ JSON.stringify(String($fromAI('query', 'One or more searches, one per line: a category and location (e.g. travel agencies Kurunegala) or a company name with its city (e.g. The Travel Port Kurunegala)')).split('\\n').map(q => q.trim()).filter(q => q).map(q => q.startsWith('site:') ? q : 'site:rainbowpages.lk ' + q).join('\\n')) }},\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 10,\n  \"countryCode\": \"lk\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "ed395ddd-685c-45a6-81f3-c888920d7eff",
+      "name": "rainbow_pages_search",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        512,
+        368
+      ],
+      "notesInFlow": false,
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "=Open one rainbowpages.lk listing, category or search page in a real browser through Apify proxies and return its content as Markdown (business names, full addresses, phone numbers, email, website, category). Use it to read more businesses from a relevant category page or full details from a listing. The site may block access; if the result is empty or shows a Cloudflare block, rely on the search snippets instead.",
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~rag-web-browser/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": {{ JSON.stringify($fromAI('url', 'Full https://rainbowpages.lk/... URL returned by rainbow_pages_search')) }},\n  \"maxResults\": 1,\n  \"outputFormats\": [\"markdown\"],\n  \"scrapingTool\": \"browser-playwright\",\n  \"requestTimeoutSecs\": 60,\n  \"proxyConfiguration\": { \"useApifyProxy\": true }\n}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "08d68afc-6c78-4292-b43b-50cf9e701c04",
+      "name": "rainbow_pages_listing",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        688,
+        480
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Run Google web searches (Sri Lanka) via Apify. Use it to DISCOVER businesses by category and location, and to get each Google-found company's official website, phone, address and rating (\"<company name> <city> Sri Lanka official website contact number address\"). Several searches can run in one call: one per line (up to 5).",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"queries\": {{ JSON.stringify($fromAI('query', 'One or more plain Google search strings, one per line, e.g. travel agencies in Kurunegala Sri Lanka')) }},\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 10,\n  \"countryCode\": \"lk\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "84d9526f-7a2b-4d73-b01a-72adbbb46f61",
+      "name": "google_search",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        336,
+        480
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse AI Agent output into structured JSON for the frontend\nconst output = String($input.first().json.output || '');\n\nlet results = [];\nlet parsed = false;\ntry {\n  const jsonMatch = output.match(/\\[[\\s\\S]*\\]/);\n  if (jsonMatch) {\n    results = JSON.parse(jsonMatch[0]);\n    parsed = Array.isArray(results);\n  } else {\n    results = [{ \"Response\": output }];\n  }\n} catch (e) {\n  results = [{ \"Response\": output }];\n}\n\nconst crossCheckOn = ['true', 'yes', 'on', '1'].includes(String(($('Webhook').first().json.body || {}).crossCheck ?? '').toLowerCase());\n\n// Enforce: \"Yes\" only for a company's own listing page, never a list or search page\nfor (const r of results) {\n  if (!r || typeof r !== 'object') continue;\n  const url = String(r['Rainbow Pages URL'] || '');\n  const pathParts = url.replace(/^https?:\\/\\/[^\\/]+/, '').split('?')[0].split('/').filter(Boolean);\n  // Own listing = /<category>/<sub-category>/<company-slug>/ ; fewer parts is a category page\n  const isListPage = url.includes('search.php') || url.includes('?page=') || url.includes('&page=') || url.includes('?s=') || url.includes('&s=') || pathParts.length < 3;\n  const hasRpUrl = url.includes('rainbowpages.lk');\n  const src = String(r['Data Source'] || '');\n  // A Rainbow Pages URL means the company was found there\n  if (hasRpUrl && ['No', 'Not checked', 'Mentioned only'].includes(r['Verified on Rainbow Pages'])) {\n    r['Verified on Rainbow Pages'] = isListPage ? 'Listed (directory page)' : 'Yes';\n  }\n  // Companies discovered on Rainbow Pages are listed there by definition\n  if (!hasRpUrl && /Rainbow Pages/.test(src) && ['No', 'Not checked'].includes(r['Verified on Rainbow Pages'])) {\n    r['Verified on Rainbow Pages'] = 'Listed (directory page)';\n  }\n  // Without cross-check, Google-only companies were never looked up on Rainbow Pages\n  if (!crossCheckOn && src === 'Google' && r['Verified on Rainbow Pages'] === 'No') {\n    r['Verified on Rainbow Pages'] = 'Not checked';\n  }\n  // Keep products as a list\n  if (typeof r['Recommended Mobitel Products'] === 'string') {\n    r['Recommended Mobitel Products'] = r['Recommended Mobitel Products'].split(/;|\\n/).map(s => s.trim()).filter(Boolean);\n  }\n  if (r['Verified on Rainbow Pages'] === 'Yes' && isListPage) {\n    r['Verified on Rainbow Pages'] = 'Listed (directory page)';\n  }\n}\n\n// Blank out obvious placeholder phone numbers\nconst isPlaceholderPhone = (p) => {\n  const d = String(p).replace(/\\D/g, '').replace(/^94/, '').replace(/^0/, '');\n  if (d.length < 7) return false;\n  if (/^(\\d)\\1+$/.test(d)) return true;\n  return ['123456789', '12345678', '1234567', '987654321'].some(s => d.includes(s));\n};\nfor (const r of results) {\n  if (!r || typeof r !== 'object' || !r['Contact Number']) continue;\n  if (r['Contact Number'] === 'Pending Verification') continue;\n  const parts = String(r['Contact Number']).split(/\\s*[\\/,]\\s*/).map(s => s.trim()).filter(Boolean)\n    .map(p => /^[1-9]\\d{8}$/.test(p) ? '0' + p : p);\n  const kept = parts.filter(p => !isPlaceholderPhone(p));\n  r['Contact Number'] = kept.length ? kept.join(', ') : 'Pending Verification';\n}\n\n// Merge duplicate companies (same name apart from Pvt/Ltd/The, case and punctuation)\nconst normName = (s) => String(s).toLowerCase().replace(/\\(.*?\\)/g, ' ').replace(/\\b(pvt|private|ltd|limited|the|company|co)\\b/g, ' ').replace(/[^a-z0-9]/g, '');\nconst isEmpty = (v) => v === undefined || v === null || ['', 'N/A', 'Pending Verification', 'Not listed'].includes(String(v));\nconst merged = [];\nconst byName = {};\nfor (const r of results) {\n  if (!r || typeof r !== 'object' || !r['Company Name']) { merged.push(r); continue; }\n  const key = normName(r['Company Name']);\n  const first = byName[key];\n  if (!first) { byName[key] = r; merged.push(r); continue; }\n  for (const k of Object.keys(r)) {\n    if (isEmpty(first[k]) && !isEmpty(r[k])) first[k] = r[k];\n  }\n  const rank = { 'Yes': 4, 'Listed (directory page)': 3, 'No': 2, 'Not checked (lookup error)': 1, 'Not checked': 0 };\n  if ((rank[r['Verified on Rainbow Pages']] ?? 0) > (rank[first['Verified on Rainbow Pages']] ?? 0)) {\n    first['Verified on Rainbow Pages'] = r['Verified on Rainbow Pages'];\n    first['Rainbow Pages URL'] = r['Rainbow Pages URL'];\n  }\n  const s1 = String(first['Data Source'] || ''), s2 = String(r['Data Source'] || '');\n  const g = /Google/.test(s1) || /Google/.test(s2), rp = /Rainbow Pages/.test(s1) || /Rainbow Pages/.test(s2);\n  if (g && rp && !/^Google \\+ Rainbow Pages/.test(s1)) first['Data Source'] = 'Google + Rainbow Pages';\n}\nresults = merged;\n\n// Report failures honestly\nconst errorItem = results.find(r => r && typeof r === 'object' && r.Error);\nif (!parsed || errorItem) {\n  return [{ json: { success: false, agent: \"Find New Businesses\", resultsCount: 0, error: errorItem ? String(errorItem.Error) : 'The agent did not return a valid result list.', results: [], rawOutput: errorItem ? undefined : output } }];\n}\nconst warnings = results.filter(r => r && typeof r === 'object' && r.Warning).map(r => String(r.Warning));\nconst companies = results.filter(r => r && typeof r === 'object' && r['Company Name']);\nconst countBy = (src) => companies.filter(r => String(r['Data Source'] || '').startsWith(src)).length;\nconst sources = { google: countBy('Google') - countBy('Google + Rainbow Pages'), rainbowPages: countBy('Rainbow Pages'), both: countBy('Google + Rainbow Pages'), registry: countBy('Registry Upload') };\nif (companies.length && sources.rainbowPages + sources.both === 0 && !warnings.some(w => /Rainbow Pages/i.test(w))) {\n  warnings.push('No results came from Rainbow Pages. The Rainbow Pages search may have failed, so these results come only from Google.');\n}\nif (companies.length && sources.google + sources.both === 0 && !warnings.some(w => /Google/i.test(w))) {\n  warnings.push('No results came from Google. The Google search may have failed, so these results come only from Rainbow Pages.');\n}\nreturn [{ json: { success: companies.length > 0, agent: \"Find New Businesses\", crossCheck: ['true', 'yes', 'on', '1'].includes(String(($('Webhook').first().json.body || {}).crossCheck ?? '').toLowerCase()), resultsCount: companies.length, sources, warnings, results: companies, error: companies.length ? undefined : 'No companies found.' } }];"
+      },
+      "id": "1b12cb53-b27f-4a44-993a-cc4906ca8c0f",
+      "name": "Format Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        112
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Format Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "rainbow_pages_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "rainbow_pages_listing": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "google_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "07e645d4-0b29-40f9-932b-f5ec0d12d0e0",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0b81a947ce45dfee802d1f8e748d506ed4453821693c869115ccf2981691b2d9"
+  },
+  "nodeGroups": [],
+  "id": "v3Nvhb29xZrrUhRt",
+  "tags": []
+}

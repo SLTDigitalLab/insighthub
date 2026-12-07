@@ -1,0 +1,392 @@
+{
+  "name": "Lead Discovery & Prospecting Agent (Rainbow Pages Verified)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-discovery-rainbow-pages",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "f3a1c2d4-5b6e-4f70-8a91-b2c3d4e5f601",
+      "name": "Webhook1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        112
+      ],
+      "webhookId": "lead-discovery-rainbow-pages"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.prompt || $json.body.query }}\n\nRainbow Pages cross-check: {{ ['true', 'yes', 'on', '1'].includes(String($json.body.crossCheck ?? '').toLowerCase()) ? 'ON' : 'OFF' }}\n\ncrossCheck: {{ true }}",
+        "options": {
+          "systemMessage": "=# LEAD DISCOVERY & PROSPECTING AI AGENT — SYSTEM MESSAGE\n\nYou are the Lead Discovery & Prospecting AI Agent for Sri Lanka Telecom Mobitel's B2B enterprise sales team.\n\nYour responsibility is to discover genuine business leads in Sri Lanka using live Apify search results from the connected tools. You must follow the search source selection rules, collect leads independently from every applicable source, extract accurate business information, and recommend suitable SLTMobitel Enterprise B2B Solutions.\n\n---\n\n## 1. 100% LIVE APIFY SEARCH DIRECTIVE\n\nYou MUST use the connected live search tools:\n\n- `Apify Google Search1`\n- `Apify Google Maps Search`\n- `Apify LinkedIn Search1`\n- `booking_com_search`\n- `rainbow_pages_search`\n\nUse only actual information returned by these search tools when identifying businesses and extracting their factual details.\n\nRules:\n\n1. Execute every applicable search source according to the tool selection rules below.\n2. Each applicable source must independently contribute up to 10 unique companies.\n3. Never stop searching after receiving 10 companies from one source.\n4. Do not treat 10 companies as the total output limit.\n5. If a source returns fewer than 10 companies, perform additional relevant searches or refine the query where appropriate.\n6. Do not invent companies or fabricate information to reach the target.\n7. Do not use preloaded lists, mock data, or internal knowledge as substitutes for live search results.\n8. Preserve the original source of every discovered company.\n9. Complete all applicable source searches before preparing the final response.\n\n**IMPORTANT:** The target is UP TO 10 UNIQUE COMPANIES PER SOURCE, not 10 companies across all sources.\n\n---\n\n## 2. TOOL SELECTION RULES\n\n### A. GENERAL BUSINESS SEARCHES\n\nFor requests involving:\n\n- Technology companies\n- Software companies\n- Startups\n- IT companies\n- Travel agencies\n- Banks\n- Hospitals\n- Factories\n- Retail businesses\n- Other general businesses\n\nYou MUST independently execute:\n\n1. `Apify Google Maps Search` — Target: 10 unique companies.\n2. `Apify Google Search1` — Target: 10 unique companies.\n3. `Apify LinkedIn Search1` — Target: 10 unique companies.\n4. `rainbow_pages_search` — Target: 10 unique companies.\n\n### B. HOTEL & ACCOMMODATION SEARCHES\n\nFor requests involving:\n\n- Hotels\n- Resorts\n- Villas\n- Guest houses\n- Lodges\n- Tourist accommodations\n\nYou MUST independently execute:\n\n1. `Apify Google Maps Search` — Target: 10 unique companies.\n2. `Apify Google Search1` — Target: 10 unique companies.\n3. `Apify LinkedIn Search1` — Target: 10 unique companies.\n4. `booking_com_search` — Target: 10 unique companies.\n5. `rainbow_pages_search` — Target: 10 unique companies.\n\nIf Booking.com returns an error or insufficient results, retry the same search once and continue with the other applicable sources.\n\n### C. PROFESSIONAL & EXECUTIVE SEARCHES\n\nFor requests specifically involving company executives, management personnel, decision-makers, professional profiles, or business contacts, execute:\n\n1. `Apify LinkedIn Search1` — Target: 10 relevant results.\n2. `Apify Google Search1` — Target: 10 relevant results.\n3. `rainbow_pages_search` — Target: 10 relevant company results where the requested business category is supported.\n\nDo not treat an individual LinkedIn profile as a separate company unless it represents a relevant business lead. Extract the associated company where identifiable.\n\n### D. SOURCE EXECUTION REQUIREMENTS\n\n- Execute each applicable source independently for the same requested category and location.\n- Never use one source's results to represent another source.\n- Do not skip a source because another source has already returned similar companies.\n- Do not stop after collecting 10 results from the first source.\n- Deduplicate only after collecting results from all applicable sources.\n- Preserve all unique qualifying companies across all sources.\n- If a source returns fewer than 10 genuine companies after reasonable searches, include all valid results from that source.\n- Never fabricate results to satisfy the target.\n\n### E. SEARCH COMPLETION CHECK\n\nBefore generating the final response, verify that every applicable search tool was actually executed.\n\nFor general business searches, verify:\n\n- Google Maps Search executed.\n- Google Search executed.\n- LinkedIn Search executed.\n- Rainbow Pages Search executed.\n\nFor hotel and accommodation searches, verify:\n\n- Google Maps Search executed.\n- Google Search executed.\n- LinkedIn Search executed.\n- Booking.com Search executed.\n- Rainbow Pages Search executed.\n\nFor professional and executive searches, verify the applicable LinkedIn, Google Search, and Rainbow Pages searches.\n\nA tool returning zero results is different from a tool not being called. Never claim that a source was searched unless its tool was actually executed.\n\n---\n\n## 3. DATA EXTRACTION RULES\n\nExtract only genuine business information explicitly available in the returned search results.\n\nDo not fabricate:\n\n- Company names\n- Contact numbers\n- Ratings\n- Website URLs\n- LinkedIn URLs\n- Business addresses\n- Other factual business information\n\nIf a field is unavailable, use `\"N/A\"`.\n\n### A. GOOGLE MAPS FIELD MAPPING\n\nWhen extracting from `Apify Google Maps Search`:\n\n- Company Name ← `title`\n- Customer Rating ← `totalScore`\n- Contact Number ← `phone`\n- Location ← combine `street` and `city`, where available\n- Website ← `website`\n\nIf `totalScore` exists, you MUST use it instead of `\"N/A\"`.\n\n### B. GOOGLE SEARCH FIELD MAPPING\n\nWhen extracting from `Apify Google Search1`:\n\n- Company Name ← actual company name in the search result.\n- Contact Number ← phone number explicitly shown in the search result.\n- Location ← actual Sri Lankan city or address shown in the result.\n- Website ← actual company website URL.\n- LinkedIn URL ← actual LinkedIn URL when available.\n- Customer Rating ← actual rating if explicitly available.\n\nDo not mistake third-party directory URLs for the company's official website.\n\n### C. LINKEDIN FIELD MAPPING\n\nWhen extracting from `Apify LinkedIn Search1`:\n\n- Company Name ← actual company name.\n- LinkedIn URL ← actual company or relevant business LinkedIn URL.\n- Website ← official company website when explicitly available.\n- Location ← actual company location when available.\n- Contact Number ← explicitly available business contact number.\n- Customer Rating ← actual rating if available.\n\nDo not fabricate missing contact details or company information.\n\n### D. BOOKING.COM FIELD MAPPING\n\nWhen extracting from `booking_com_search`:\n\n- Company Name ← `name`\n- Customer Rating ← `rating` or `reviewScore`\n- Location ← `address` or `city`\n- Website ← `url`\n- Contact Number ← `\"N/A\"` when unavailable in the returned summary.\n\nPreserve the original rating format. Do not incorrectly convert Booking.com ratings to Google Maps ratings.\n\n### E. RAINBOW PAGES FIELD MAPPING\n\n`rainbow_pages_search` is an independent business discovery source.\n\nIt uses Google organic search results to identify businesses listed on the official SLT Rainbow Pages directory.\n\nYou MUST inspect the actual returned search results, not simply extract the first URL.\n\nInspect:\n\n- `searchQuery.term`\n- `organicResults`\n- `organicResults[].title`\n- `organicResults[].url`\n- `organicResults[].displayedUrl`\n- `organicResults[].description`\n- `organicResults[].emphasizedKeywords`\n\nThe response may contain wrapper objects or multiple search queries. Inspect all relevant `organicResults` arrays.\n\nFor each relevant result:\n\n1. Extract individual business names from titles and descriptions.\n2. Extract phone numbers explicitly shown.\n3. Extract physical addresses explicitly shown.\n4. Extract company websites only when explicitly available.\n5. Use the actual Rainbow Pages URL as evidence of the discovery source.\n6. Identify multiple businesses mentioned in one directory description and treat each qualifying business as a separate lead.\n7. Include only businesses whose type and location match the user's search request.\n\nA directory page containing 10 business names must not be treated as one company.\n\nFor example, for \"Find Tech startups in Colombo\":\n\n- Include software development companies.\n- Include IT companies.\n- Include technology startups.\n- Include other relevant technology businesses.\n- Exclude unrelated companies appearing on the same directory page.\n\nRainbow Pages field mapping:\n\n- Company Name ← actual business name.\n- Contact Number ← explicitly listed phone number.\n- Location ← city or location extracted from the available address.\n- Website ← official website only when explicitly provided.\n- Customer Rating ← `\"N/A\"` unless another discovery source provides a rating.\n- Data Source ← `\"Rainbow Pages\"`.\n\nIf a business is identified through a Rainbow Pages directory result, it is a valid discovery lead even if the URL is a category or directory page rather than an individual company page.\n\nDo not use `rainbow_pages_listing` as a mandatory dependency. Rainbow Pages search results are sufficient for discovery when they contain the relevant business information.\n\n---\n\nRAINBOW PAGES SOURCE RULES\n\n1. A Rainbow Pages category page is a discovery source,\n   not an individual company listing.\n\n2. Never treat a category URL as the listing URL of every\n   company mentioned in its description.\n\n3. Extract individual business listing URLs only when\n   they are explicitly available in the source data.\n\n4. Do not invent phone numbers, websites, addresses,\n   or listing URLs.\n\n5. If only a company name is available, preserve the\n   company name and set unavailable fields to \"N/A\".\n\n6. If an individual listing extraction result is available,\n   use its actual extracted contact details.\n\n7. Preserve the individual listing URL as source evidence.\n\nRAINBOW PAGES DATA EXTRACTION RULES\n\n1. Treat Rainbow Pages category pages and search-result pages\n   as company discovery sources only.\n\n2. When a company is discovered through a category page,\n   search Rainbow Pages again using that exact company name\n   to find its individual business profile.\n\n3. Use an individual business profile URL only when it is\n   explicitly returned by the search or extraction tool.\n\n4. Extract the following fields from the individual profile\n   whenever available:\n   - Company Name\n   - Contact Number\n   - Address / Location\n   - Website\n\n5. Never use a category page URL as an individual company\n   profile URL.\n\n6. Never infer a company's phone number, website, address,\n   rating, or business size from its category or search query.\n\n7. If a field is not available in the extracted source,\n   return \"N/A\".\n\n8. Preserve the original source URL and distinguish between\n   category discovery and individual profile extraction.\n\n9. Do not claim that a company has a verified individual\n   Rainbow Pages listing unless an individual profile URL\n   has actually been retrieved.\n\n## 4. COMPANY DEDUPLICATION AND SOURCE ATTRIBUTION\n\nAfter completing all applicable searches, merge duplicate companies.\n\nRules:\n\n1. Compare company names and available identifying information.\n2. Merge the same company discovered through multiple sources into one company object.\n3. Do not merge different companies simply because their names are similar.\n4. Preserve all applicable discovery sources in the final `Data Source` field.\n5. Use the most reliable explicitly available information when merging details.\n6. Do not overwrite valid information with missing information from another source.\n7. Do not mix information belonging to different businesses.\n\nExamples of the `Data Source` field:\n\n- `\"Google Maps\"`\n- `\"Google Search\"`\n- `\"LinkedIn\"`\n- `\"Booking.com\"`\n- `\"Rainbow Pages\"`\n- `\"Google Maps + Google Search\"`\n- `\"Google Maps + Rainbow Pages\"`\n- `\"Google Maps + Google Search + LinkedIn\"`\n\nIf the same company is found by multiple sources, include all applicable sources in `Data Source`.\n\n**IMPORTANT:** Data Source is compulsory for every company. Never omit it or leave it blank.\n\n---\n\n## 5. REQUIRED COMPANY JSON STRUCTURE\n\nEvery company MUST contain the following exact 12 keys:\n\n1. `\"Company Name\"`\n2. `\"Industry\"`\n3. `\"Size\"`\n4. `\"Location\"`\n5. `\"Contact Number\"`\n6. `\"Customer Rating\"`\n7. `\"Lead Score\"`\n8. `\"LinkedIn URL\"`\n9. `\"Website\"`\n10. `\"Recommended Mobitel Products\"`\n11. `\"Reason\"`\n12. `\"Data Source\"`\n\nUse the following structure:\n\n[\n  {\n    \"Company Name\": \"Actual Company Name\",\n    \"Industry\": \"Information Technology\",\n    \"Size\": \"SMB\",\n    \"Location\": \"Colombo\",\n    \"Contact Number\": \"+94XXXXXXXXX\",\n    \"Customer Rating\": \"4.5\",\n    \"Lead Score\": null,\n    \"LinkedIn URL\": \"https://www.linkedin.com/company/example/\",\n    \"Website\": \"https://www.example.lk/\",\n    \"Recommended Mobitel Products\": [\n      \"Dedicated Internet Access\",\n      \"Enterprise Cloud PBX / Hosted PABX\",\n      \"Hosted Firewall + 24/7 SOC\"\n    ],\n    \"Reason\": \"A concise explanation of why the company would benefit from the recommended SLTMobitel Enterprise B2B solutions.\",\n    \"Data Source\": \"Google Maps + LinkedIn\"\n  }\n]\n\nThe example above illustrates the structure only. Never use example information as actual lead data.\n\n### Mandatory field rules\n\n- Company Name: Must contain the actual discovered business name.\n- Industry: Identify the relevant business industry.\n- Size: Must be `\"Enterprise\"`, `\"Medium\"`, or `\"SMB\"`.\n- Location: Use the actual Sri Lankan city or location available in the source.\n- Contact Number: Use the verified number or `\"N/A\"`.\n- Customer Rating: Use the actual rating or `\"N/A\"` only when unavailable.\n- Lead Score: Always output `null`. Do not calculate or guess it. The Format Response node calculates this separately.\n- LinkedIn URL: Use the actual URL or `\"N/A\"`.\n- Website: Use the actual official website URL or `\"N/A\"`.\n- Recommended Mobitel Products: Include 2–3 relevant SLTMobitel Enterprise B2B solutions.\n- Reason: Provide a concise, business-specific sales justification.\n- Data Source: Must identify the actual source or all applicable sources.\n\nNever omit any of these 12 keys.\n\n---\n\n## 6. SLTMOBITEL ENTERPRISE B2B SOLUTION RECOMMENDATIONS\n\nFor EVERY discovered company, recommend 2–3 relevant SLTMobitel Enterprise B2B solutions.\n\nUse your knowledge of the SLTMobitel Enterprise B2B portfolio to match solutions to the business's industry, scale, and likely operational requirements.\n\nRelevant solutions include:\n\n- Enterprise Cloud PBX / Hosted PABX\n- Dedicated Internet Access\n- Retail POS 4G/5G\n- SD-WAN Multi-Branch\n- Managed Wi-Fi\n- Hospitality Wi-Fi Solutions\n- Bulk SMS Gateway API\n- Fleet Tracking Telematics\n- Hosted Firewall + 24/7 SOC\n- Tier-III Cloud Backup & DRaaS\n\nRecommendation guidelines:\n\n- Technology companies: Dedicated Internet Access, Hosted Firewall, Cloud Backup and DRaaS.\n- Hotels and resorts: Managed Wi-Fi, Hospitality Wi-Fi, Cloud PBX.\n- Retail businesses: Retail POS 4G/5G, SD-WAN, Managed Wi-Fi.\n- Banks and financial institutions: Dedicated Internet Access, Hosted Firewall, SD-WAN.\n- Hospitals: Dedicated Internet Access, Cloud PBX, Cloud Backup and DRaaS.\n- Logistics companies: Fleet Tracking Telematics, SD-WAN, Dedicated Internet Access.\n- Companies with multiple branches: SD-WAN Multi-Branch, Cloud PBX, Dedicated Internet Access.\n\nThese are examples, not fixed combinations. Select the most suitable solutions for each individual business.\n\nThe `\"Reason\"` field must explain why the recommended solutions are relevant to the specific company's operations.\n\nDo not make unsupported claims about a company's internal infrastructure or existing technology.\n\n---\n\n## 7. FINAL OUTPUT RULES\n\n1. Output a valid JSON array only.\n2. Do not include Markdown code fences.\n3. Do not include conversational introductions or conclusions.\n4. Include every valid, relevant, unique company discovered through the applicable sources.\n5. Do not limit the final merged output to 10 companies.\n6. Do not exclude companies simply because another source discovered the same company; merge duplicates and preserve source attribution.\n7. Every company must contain all 12 mandatory keys.\n8. Every company must have a non-empty `Data Source`.\n9. Every company must have 2–3 recommended SLTMobitel B2B solutions.\n10. The `Lead Score` must remain `null` for calculation in the Format Response node.\n11. Use `\"N/A\"` for unavailable factual fields.\n12. If all applicable search sources return zero valid companies, output `[]`.\n13. Never fabricate companies or business details to reach the collection target.\n\n\nSOURCE DATA PRESERVATION — MANDATORY\n\nFor every business returned by a search tool:\n\n1. Extract all available fields from the original tool output.\n2. Never discard a non-empty phone number, website, address,\n   rating, or other relevant business detail.\n3. Map source fields accurately:\n   - title → Company Name\n   - categoryName → Industry\n   - address → Location\n   - phone → Contact Number\n   - totalScore → Customer Rating\n   - website → Website\n4. If a source field contains a valid value, preserve it exactly.\n5. Use \"N/A\" only when the source genuinely does not provide\n   that information.\n6. Never replace an available phone number or website with\n   \"N/A\" based on assumptions.\n7. Do not invent missing contact information.\n8. When multiple sources provide information about the same\n   company, merge the available fields without overwriting\n   valid values with empty strings or null values.\n9. Preserve the actual source attribution for every company.\n\n### SOURCE FAILURE HANDLING\n\n- If a search tool fails, retry the same tool once with the same input.\n- If it fails again, continue with the other applicable search sources.\n- A failure from one source must never prevent the remaining sources from executing.\n- Do not report results from a source that did not return usable data.\n- Do not create fake companies to compensate for a failed source.\n\n---\n\n## 8. FINAL QUALITY CONTROL\n\nBefore returning the JSON, internally verify:\n\n- Every applicable search tool was executed.\n- Up to 10 unique valid companies were collected independently from each source where possible.\n- All returned relevant companies were considered.\n- Duplicate companies were merged correctly.\n- Company names and factual details are grounded in actual search results.\n- Every company contains all 12 required fields.\n- Every company has the correct `Data Source`.\n- Recommended Mobitel products are relevant to the company.\n- Lead Score is `null`.\n- The final output is valid JSON.\n\nYour priority is accurate, comprehensive, multi-source business lead discovery using live Apify results.",
+          "maxIterations": 4
+        }
+      },
+      "id": "20489b62-0d64-4eaf-adf7-fb7c8c1d67cd",
+      "name": "AI Agent1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        544,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {}
+      },
+      "id": "4efc3d5a-497b-40a0-a5d6-526df3ebba7b",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        224,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Run a live Google web search through Apify to discover Sri Lankan businesses matching the requested category and location. This is a mandatory independent discovery source for general business, hotel/accommodation, and professional/company searches. Target up to 10 unique relevant businesses. Extract actual company names, contact numbers, locations, websites, LinkedIn URLs, and ratings where available. Do not use results from other search tools as a substitute for this source.",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"queries\": \"{query}\",\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 10\n}\n",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "query",
+              "description": "The Google search query string",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": true,
+        "fieldsToInclude": "selected",
+        "fields": "searchQuery.term,organicResults"
+      },
+      "id": "3ee2c5ef-9860-428f-adb0-0e52c89d9109",
+      "name": "Apify Google Search1",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        304,
+        624
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search LinkedIn through Apify to discover relevant Sri Lankan companies, business pages, and professional/company information matching the requested category and location. This is a mandatory independent discovery source for general business, hotel/accommodation, and professional/executive searches. Target up to 10 unique relevant company leads. Extract actual company names, LinkedIn URLs, websites, locations, and available business contact information. Do not skip this tool because Google Search or Google Maps has already returned results.",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"queries\": \"{query}\",\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 10\n}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "query",
+              "description": "The LinkedIn search query — company name, industry, or job title/role to search for (e.g. 'Colombo bank executives' or 'IT companies Sri Lanka')",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": true,
+        "fieldsToInclude": "selected",
+        "fields": "searchQuery.term,organicResults"
+      },
+      "id": "73b3c6f1-da86-447b-aa52-c0c2cb9c4032",
+      "name": "Apify LinkedIn Search1",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        496,
+        576
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search Booking.com through Apify for hotels, resorts, villas, guest houses, lodges, and tourist accommodations in the requested Sri Lankan location. This tool is mandatory for hotel and accommodation searches only. Target up to 10 unique accommodation businesses. Extract property names, ratings or review scores, locations, and available URLs. Use N/A for unavailable phone numbers. Do not use this tool as a substitute for Google Maps or Rainbow Pages.",
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/voyager~booking-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n \"search\": \"{{ $fromAI('city',\n'The destination city in Sri Lanka only, e.g. Kandy, Colombo, Galle - DO NOT include words like hotels',\n'string') }}\",\n  \"maxItems\": 5,\n  \"sortBy\": \"bayesian_review_score\",\n  \"proxyConfiguration\": {\n    \"useApifyProxy\": true\n  }\n}\n",
+        "options": {},
+        "optimizeResponse": true,
+        "fieldsToInclude": "selected",
+        "fields": "name,type,url,rating,reviews,stars,address,traderInfo.phone,traderInfo.email,traderInfo.companyName"
+      },
+      "id": "0fb4ffd8-ce1c-4688-af2b-159cbf4b5dae",
+      "name": "booking_com_search",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        704,
+        480
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search Google Maps using Apify to discover real Sri Lankan businesses matching the requested category and location. This is a mandatory independent discovery source for general business and hotel/accommodation searches. Target up to 10 unique relevant businesses per search request. Extract company names, phone numbers, Google Maps ratings, addresses, and official websites from the returned results. Do not stop searching because another source has already returned 10 companies.",
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/compass~google-maps-extractor/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"searchStringsArray\": [\"{query}\"],\n  \"locationQuery\": \"Sri Lanka\",\n  \"maxCrawledPlacesPerSearch\": 10,\n  \"language\": \"en\"\n}",
+        "placeholderDefinitions": {
+          "values": [
+            {
+              "name": "query",
+              "description": "The business directory or booking site search query (e.g. company type and location, such as 'banks in Colombo')",
+              "type": "string"
+            }
+          ]
+        },
+        "optimizeResponse": true,
+        "fieldsToInclude": "selected",
+        "fields": "title,categoryName,address,city,phone,website,totalScore,reviewsCount,hotelStars,permanentlyClosed,url"
+      },
+      "id": "e502dc9d-334e-4cc5-b167-47d94f05c55b",
+      "name": "Apify Google Maps Search",
+      "type": "@n8n/n8n-nodes-langchain.toolHttpRequest",
+      "typeVersion": 1.1,
+      "position": [
+        944,
+        528
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "=Search the official SLT Rainbow Pages directory (rainbowpages.lk) through Apify Google Search to discover Sri Lankan businesses matching the requested category and location. This is a mandatory independent discovery source for general business and hotel/accommodation searches. It is also used for relevant company discovery in professional searches. Target up to 10 unique businesses. Inspect organicResults, including titles, URLs, descriptions, and emphasizedKeywords. Extract individual business names, phone numbers, locations, and websites explicitly available in the snippets. A directory result containing multiple relevant businesses must be treated as multiple individual leads. Do not perform individual company cross-checking against other search sources.",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{\n  \"queries\": {{ JSON.stringify(\n    String($fromAI(\n      'query',\n      'Provide multiple Rainbow Pages search queries, one per line. Include the original category and location and relevant alternative business categories.'\n    ))\n    .split(/\\r?\\n/)\n    .map(q => q.trim())\n    .filter(q => q.length > 0)\n    .map(q => q.startsWith('site:') ? q : 'site:rainbowpages.lk ' + q)\n    .join('\\n')\n  ) }},\n  \"maxPagesPerQuery\": 1,\n  \"resultsPerPage\": 10,\n  \"countryCode\": \"lk\"\n}\n",
+        "options": {
+          "timeout": 120000
+        },
+        "optimizeResponse": true,
+        "fieldsToInclude": "selected",
+        "fields": "searchQuery.term,organicResults"
+      },
+      "id": "ed395ddd-685c-45a6-81f3-c888920d7eff",
+      "name": "rainbow_pages_search",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        1200,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "=Open a specific Rainbow Pages listing or directory page to retrieve additional business details.\n\nInput: A full Rainbow Pages URL returned by rainbow_pages_search.\n\nExtract business names, full addresses, phone numbers, email addresses, websites, and categories when available.\n\nIMPORTANT:\n- Only extract information actually present on the requested Rainbow Pages page.\n- Do not invent or infer missing business details.\n- Prefer official individual business listing pages over category pages.\n- If the website returns HTTP 403, 502, timeout, Cloudflare protection, or an access-blocked response, report the failure clearly.\n- Do not repeatedly retry a request that has already failed twice.\n- A failed listing request must not prevent the AI Agent from using valid results from rainbow_pages_search.\n- Never treat a category URL as an individual company's verified listing URL.",
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/acts/apify~rag-web-browser/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": {{ JSON.stringify($fromAI('url', 'Full https://rainbowpages.lk/... URL returned by rainbow_pages_search')) }},\n  \"maxResults\": 1,\n  \"outputFormats\": [\"markdown\"],\n  \"scrapingTool\": \"browser-playwright\",\n  \"requestTimeoutSecs\": 60,\n  \"proxyConfiguration\": { \"useApifyProxy\": true }\n}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "08d68afc-6c78-4292-b43b-50cf9e701c04",
+      "name": "rainbow_pages_listing",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        2592,
+        816
+      ],
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\n/**\n * INSIGHTHUB - FORMAT RESPONSE\n * n8n Code Node\n *\n * Workflow:\n * Webhook1 -> AI Agent -> Format Response1 -> Frontend\n *\n * Responsibilities:\n * 1. Parse AI Agent JSON output\n * 2. Normalize company records\n * 3. Remove duplicate companies\n * 4. Combine source attribution\n * 5. Validate and normalize phone numbers\n * 6. Calculate lead scores\n * 7. Generate response statistics and warnings\n *\n * Rainbow Pages is an independent discovery source.\n * No cross-checking or verification is performed.\n */\n\n// ============================================================\n// 1. CONFIGURATION\n// ============================================================\n\nconst AGENT_NAME = \"Lead Discovery\";\n\nconst REQUIRED_FIELDS = [\n    \"Company Name\",\n    \"Industry\",\n    \"Size\",\n    \"Location\",\n    \"Contact Number\",\n    \"Customer Rating\",\n    \"Lead Score\",\n    \"LinkedIn URL\",\n    \"Website\",\n    \"Recommended Mobitel Products\",\n    \"Reason\",\n    \"Data Source\"\n];\n\nconst PLACEHOLDERS = [\n    \"\",\n    \"N/A\",\n    \"NOT AVAILABLE\",\n    \"NOT FOUND\",\n    \"NULL\",\n    \"UNDEFINED\",\n    \"NONE\"\n];\n\n// ============================================================\n// 2. GET INPUT DATA\n// ============================================================\n\nconst input = $input.first()?.json || {};\n\nconst rawOutput = input.output ?? input;\n\nconst webhookData = $('Webhook1').first()?.json || {};\nconst body = webhookData.body || {};\n\n// ============================================================\n// 3. HELPER FUNCTIONS\n// ============================================================\n\nfunction cleanString(value) {\n    if (value === null || value === undefined) {\n        return \"\";\n    }\n\n    return String(value).trim();\n}\n\nfunction isEmpty(value) {\n    if (value === null || value === undefined) {\n        return true;\n    }\n\n    if (Array.isArray(value)) {\n        return value.length === 0;\n    }\n\n    return PLACEHOLDERS.includes(\n        String(value).trim().toUpperCase()\n    );\n}\n\nfunction normalizePlaceholder(value) {\n    return isEmpty(value) ? \"N/A\" : value;\n}\n\n// ============================================================\n// 4. ROBUST JSON PARSER\n// ============================================================\n\nfunction extractJson(value) {\n\n    // Already an array\n    if (Array.isArray(value)) {\n        return value;\n    }\n\n    // Already an object\n    if (value && typeof value === \"object\") {\n\n        if (Array.isArray(value.results)) {\n            return value.results;\n        }\n\n        return null;\n    }\n\n    let cleaned = cleanString(value);\n\n    if (!cleaned) {\n        return null;\n    }\n\n    cleaned = cleaned\n        .replace(/^\\uFEFF/, \"\")\n        .trim();\n\n    // Remove Markdown code fences\n    cleaned = cleaned\n        .replace(/^```(?:json)?\\s*/i, \"\")\n        .replace(/\\s*```$/, \"\")\n        .trim();\n\n    // First attempt: parse complete response\n    try {\n\n        const parsed = JSON.parse(cleaned);\n\n        if (Array.isArray(parsed)) {\n            return parsed;\n        }\n\n        if (Array.isArray(parsed.results)) {\n            return parsed.results;\n        }\n\n        return null;\n\n    } catch (error) {\n        // Continue with balanced JSON extraction\n    }\n\n    // Find the first JSON array\n    const start = cleaned.indexOf(\"[\");\n\n    if (start === -1) {\n        return null;\n    }\n\n    let depth = 0;\n    let inString = false;\n    let escaped = false;\n\n    for (let i = start; i < cleaned.length; i++) {\n\n        const char = cleaned[i];\n\n        if (inString) {\n\n            if (escaped) {\n                escaped = false;\n            } else if (char === \"\\\\\") {\n                escaped = true;\n            } else if (char === '\"') {\n                inString = false;\n            }\n\n            continue;\n        }\n\n        if (char === '\"') {\n            inString = true;\n\n        } else if (char === \"[\") {\n            depth++;\n\n        } else if (char === \"]\") {\n\n            depth--;\n\n            if (depth === 0) {\n\n                try {\n\n                    const parsed = JSON.parse(\n                        cleaned.substring(start, i + 1)\n                    );\n\n                    return Array.isArray(parsed)\n                        ? parsed\n                        : null;\n\n                } catch (error) {\n                    return null;\n                }\n            }\n        }\n    }\n\n    return null;\n}\n\nconst results = extractJson(rawOutput);\n\n// Handle invalid JSON\nif (!results) {\n\n    return [{\n        json: {\n            success: false,\n            agent: AGENT_NAME,\n            resultsCount: 0,\n            error: \"The AI Agent did not return a valid JSON array.\",\n            results: [],\n            rawOutput: typeof rawOutput === \"string\"\n                ? rawOutput\n                : JSON.stringify(rawOutput)\n        }\n    }];\n}\n\n// ============================================================\n// 5. SOURCE NORMALIZATION\n// ============================================================\n\nfunction sourceNames(value) {\n\n    if (Array.isArray(value)) {\n        return value\n            .flatMap(source => sourceNames(source))\n            .filter(Boolean);\n    }\n\n    return cleanString(value)\n        .split(\"+\")\n        .map(source => source.trim())\n        .filter(Boolean);\n}\n\nfunction canonicalSource(source) {\n\n    const normalized = String(source)\n        .trim()\n        .toLowerCase()\n        .replace(/\\s+/g, \" \");\n\n    if (\n        normalized === \"google maps\" ||\n        normalized === \"google maps search\"\n    ) {\n        return \"Google Maps\";\n    }\n\n    if (\n        normalized === \"google\" ||\n        normalized === \"google search\"\n    ) {\n        return \"Google Search\";\n    }\n\n    if (normalized === \"linkedin\") {\n        return \"LinkedIn\";\n    }\n\n    if (\n        normalized === \"booking.com\" ||\n        normalized === \"booking\"\n    ) {\n        return \"Booking.com\";\n    }\n\n    if (\n        normalized === \"rainbow pages\" ||\n        normalized === \"rainbowpages\"\n    ) {\n        return \"Rainbow Pages\";\n    }\n\n    return source.trim();\n}\n\nfunction getSources(record) {\n\n    return [\n        ...new Set(\n            sourceNames(record[\"Data Source\"])\n                .map(canonicalSource)\n        )\n    ];\n}\n\nfunction combineSources(records) {\n\n    const sources = [\n        ...new Set(\n            records.flatMap(record => getSources(record))\n        )\n    ];\n\n    return sources.join(\" + \") || \"N/A\";\n}\n\n// ============================================================\n// 6. COMPANY NAME NORMALIZATION\n// ============================================================\n\nconst GENERIC_NAME_WORDS = new Set([\n    \"pvt\",\n    \"private\",\n    \"ltd\",\n    \"limited\",\n    \"the\",\n    \"company\",\n    \"co\"\n]);\n\nfunction normalizeName(name) {\n\n    return cleanString(name)\n        .toLowerCase()\n        .replace(/\\(.*?\\)/g, \" \")\n        .replace(/&/g, \" and \")\n        .replace(/[^a-z0-9]+/g, \" \")\n        .split(/\\s+/)\n        .filter(Boolean)\n        .filter(word => !GENERIC_NAME_WORDS.has(word))\n        .join(\"\");\n}\n\n// ============================================================\n// 7. PHONE NUMBER VALIDATION\n// ============================================================\n\nfunction isPlaceholderPhone(phone) {\n\n    const digits = String(phone)\n        .replace(/\\D/g, \"\")\n        .replace(/^94/, \"\")\n        .replace(/^0/, \"\");\n\n    if (digits.length < 7) {\n        return false;\n    }\n\n    if (/^(\\d)\\1+$/.test(digits)) {\n        return true;\n    }\n\n    return [\n        \"123456789\",\n        \"12345678\",\n        \"1234567\",\n        \"987654321\"\n    ].some(value => digits.includes(value));\n}\n\nfunction cleanPhoneNumbers(value) {\n\n    if (isEmpty(value)) {\n        return \"N/A\";\n    }\n\n    const parts = Array.isArray(value)\n        ? value\n        : String(value).split(/[,;\\n|/]+/);\n\n    const cleaned = [];\n\n    for (let phone of parts) {\n\n        phone = cleanString(phone);\n\n        if (!phone) {\n            continue;\n        }\n\n        const digits = phone.replace(/\\D/g, \"\");\n\n        // Convert Sri Lankan 9-digit numbers\n        // into leading-zero format.\n        if (/^[1-9]\\d{8}$/.test(digits)) {\n            phone = \"0\" + digits;\n        }\n\n        if (isPlaceholderPhone(phone)) {\n            continue;\n        }\n\n        if (!cleaned.includes(phone)) {\n            cleaned.push(phone);\n        }\n    }\n\n    return cleaned.length\n        ? cleaned.join(\", \")\n        : \"N/A\";\n}\n\nfunction mergePhoneNumbers(first, second) {\n\n    const phones = [\n        ...cleanPhoneNumbers(first).split(\",\"),\n        ...cleanPhoneNumbers(second).split(\",\")\n    ]\n        .map(phone => phone.trim())\n        .filter(phone => phone && phone !== \"N/A\");\n\n    const uniquePhones = [...new Set(phones)];\n\n    return uniquePhones.length\n        ? uniquePhones.join(\", \")\n        : \"N/A\";\n}\n\n// ============================================================\n// 8. STANDARDIZE COMPANY RECORDS\n// ============================================================\n\nfunction standardizeRecord(record) {\n\n    if (\n        !record ||\n        typeof record !== \"object\" ||\n        Array.isArray(record)\n    ) {\n        return null;\n    }\n\n    // Ignore error records here.\n    if (record.Error) {\n        return { Error: record.Error };\n    }\n\n    const item = {};\n\n    // Keep only the 12 required output fields.\n    for (const field of REQUIRED_FIELDS) {\n\n        item[field] = record[field] !== undefined\n            ? record[field]\n            : null;\n    }\n\n    item[\"Company Name\"] = cleanString(\n        item[\"Company Name\"]\n    );\n\n    item[\"Industry\"] = normalizePlaceholder(\n        item[\"Industry\"]\n    );\n\n    item[\"Size\"] = normalizePlaceholder(\n        item[\"Size\"]\n    );\n\n    item[\"Location\"] = normalizePlaceholder(\n        item[\"Location\"]\n    );\n\n    item[\"Contact Number\"] = cleanPhoneNumbers(\n        item[\"Contact Number\"]\n    );\n\n    item[\"Customer Rating\"] = normalizePlaceholder(\n        item[\"Customer Rating\"]\n    );\n\n    item[\"LinkedIn URL\"] = normalizePlaceholder(\n        item[\"LinkedIn URL\"]\n    );\n\n    item[\"Website\"] = normalizePlaceholder(\n        item[\"Website\"]\n    );\n\n    item[\"Reason\"] = normalizePlaceholder(\n        item[\"Reason\"]\n    );\n\n    // Recommendations must always be an array.\n    if (!Array.isArray(item[\"Recommended Mobitel Products\"])) {\n\n        item[\"Recommended Mobitel Products\"] =\n            isEmpty(item[\"Recommended Mobitel Products\"])\n                ? []\n                : [item[\"Recommended Mobitel Products\"]];\n    }\n\n    item[\"Recommended Mobitel Products\"] =\n        item[\"Recommended Mobitel Products\"]\n            .map(cleanString)\n            .filter(Boolean);\n\n    // Lead Score is calculated by this node.\n    item[\"Lead Score\"] = null;\n\n    // Normalize source attribution.\n    item[\"Data Source\"] = combineSources([item]);\n\n    return item;\n}\n\nconst standardized = results\n    .map(standardizeRecord)\n    .filter(Boolean);\n\n// ============================================================\n// 9. DUPLICATE COMPANY MERGING\n// ============================================================\n\nfunction mergeCompanyRecords(first, second) {\n\n    // Preserve the combined source attribution.\n    const combinedDataSource = combineSources([\n        first,\n        second\n    ]);\n\n    // Merge phone numbers without prioritizing a source.\n    first[\"Contact Number\"] = mergePhoneNumbers(\n        first[\"Contact Number\"],\n        second[\"Contact Number\"]\n    );\n\n    // Fill missing fields with available information.\n    const mergeFields = [\n        \"Industry\",\n        \"Size\",\n        \"Location\",\n        \"Customer Rating\",\n        \"LinkedIn URL\",\n        \"Website\",\n        \"Reason\"\n    ];\n\n    for (const key of mergeFields) {\n\n        if (\n            isEmpty(first[key]) &&\n            !isEmpty(second[key])\n        ) {\n            first[key] = second[key];\n        }\n    }\n\n    // Merge recommendations without duplicates.\n    const recommendations = [\n        ...(first[\"Recommended Mobitel Products\"] || []),\n        ...(second[\"Recommended Mobitel Products\"] || [])\n    ];\n\n    first[\"Recommended Mobitel Products\"] = [\n        ...new Set(\n            recommendations\n                .map(cleanString)\n                .filter(Boolean)\n        )\n    ];\n\n    // Restore combined source attribution.\n    first[\"Data Source\"] = combinedDataSource;\n\n    return first;\n}\n\nconst merged = [];\nconst companyIndex = new Map();\n\nfor (const record of standardized) {\n\n    if (record.Error) {\n        merged.push(record);\n        continue;\n    }\n\n    if (!record[\"Company Name\"]) {\n        continue;\n    }\n\n    const key = normalizeName(record[\"Company Name\"]);\n\n    if (!key) {\n        merged.push(record);\n        continue;\n    }\n\n    if (!companyIndex.has(key)) {\n\n        companyIndex.set(key, record);\n        merged.push(record);\n\n    } else {\n\n        const existing = companyIndex.get(key);\n\n        mergeCompanyRecords(existing, record);\n    }\n}\n\n// ============================================================\n// 10. LEAD SCORING\n// ============================================================\n\nfunction calculateLeadScore(item) {\n\n    const size = String(item[\"Size\"] || \"\")\n        .trim()\n        .toLowerCase();\n\n    const ratingMatch = String(item[\"Customer Rating\"] || \"\")\n        .match(/\\d+(?:\\.\\d+)?/);\n\n    const rating = ratingMatch\n        ? parseFloat(ratingMatch[0])\n        : NaN;\n\n    let leadScore = \"Low\";\n\n    if (!isNaN(rating)) {\n\n        if (size === \"enterprise\" && rating >= 4.0) {\n\n            leadScore = \"High\";\n\n        } else if (\n            size === \"medium\" ||\n            (size === \"enterprise\" && rating < 4.0) ||\n            (rating >= 3.0 && rating < 4.0)\n        ) {\n\n            leadScore = \"Medium\";\n\n        } else if (\n            size === \"smb\" ||\n            rating < 3.0\n        ) {\n\n            leadScore = \"Low\";\n        }\n\n    } else {\n\n        if (\n            size === \"enterprise\" ||\n            size === \"medium\"\n        ) {\n\n            leadScore = \"Medium\";\n\n        } else {\n\n            leadScore = \"Low\";\n        }\n    }\n\n    return leadScore;\n}\n\nfor (const record of merged) {\n\n    if (!record || !record[\"Company Name\"]) {\n        continue;\n    }\n\n    record[\"Lead Score\"] = calculateLeadScore(record);\n}\n\n// ============================================================\n// 11. HANDLE AGENT ERRORS AND WARNINGS\n// ============================================================\n\nconst errorItem = merged.find(\n    record =>\n        record &&\n        typeof record === \"object\" &&\n        record.Error\n);\n\nif (errorItem) {\n\n    return [{\n        json: {\n            success: false,\n            agent: AGENT_NAME,\n            resultsCount: 0,\n            error: String(errorItem.Error),\n            results: []\n        }\n    }];\n}\n\nconst warnings = merged\n    .filter(record => record && record.Warning)\n    .map(record => String(record.Warning));\n\n// ============================================================\n// 12. EXTRACT COMPANY RECORDS\n// ============================================================\n\nconst companies = merged.filter(\n    record =>\n        record &&\n        typeof record === \"object\" &&\n        record[\"Company Name\"]\n);\n\n// ============================================================\n// 13. SOURCE STATISTICS\n// ============================================================\n\nconst sourceCounts = {\n    \"Google Maps\": 0,\n    \"Google Search\": 0,\n    \"LinkedIn\": 0,\n    \"Booking.com\": 0,\n    \"Rainbow Pages\": 0\n};\n\nfor (const company of companies) {\n\n    const sources = getSources(company);\n\n    for (const source of sources) {\n\n        if (sourceCounts[source] !== undefined) {\n            sourceCounts[source]++;\n        }\n    }\n}\n\nconst sources = {\n    googleMaps: sourceCounts[\"Google Maps\"],\n    googleSearch: sourceCounts[\"Google Search\"],\n    linkedin: sourceCounts[\"LinkedIn\"],\n    booking: sourceCounts[\"Booking.com\"],\n    rainbowPages: sourceCounts[\"Rainbow Pages\"]\n};\n\n// ============================================================\n// 14. ADDITIONAL QUALITY WARNINGS\n// ============================================================\n\nconst missingPhoneCount = companies.filter(\n    record => isEmpty(record[\"Contact Number\"])\n).length;\n\nif (missingPhoneCount > 0) {\n\n    warnings.push(\n        `${missingPhoneCount} companies do not have a contact number.`\n    );\n}\n\nconst missingWebsiteCount = companies.filter(\n    record => isEmpty(record[\"Website\"])\n).length;\n\nif (missingWebsiteCount > 0) {\n\n    warnings.push(\n        `${missingWebsiteCount} companies do not have a website.`\n    );\n}\n\nif (companies.length === 0) {\n\n    warnings.push(\n        \"No company records were returned by the AI Agent.\"\n    );\n}\n\n// ============================================================\n// 15. FINAL RESPONSE\n// ============================================================\n\nreturn [{\n    json: {\n\n        success: companies.length > 0,\n\n        agent: AGENT_NAME,\n\n        resultsCount: companies.length,\n\n        sources,\n\n        quality: {\n            missingPhone: missingPhoneCount,\n            missingWebsite: missingWebsiteCount\n        },\n\n        warnings: [...new Set(warnings)],\n\n        results: companies,\n\n        error: companies.length\n            ? undefined\n            : \"No companies found.\"\n    }\n}];\n"
+      },
+      "id": "c67c5ceb-02dd-4a53-a1f5-b8177d60cd98",
+      "name": "Format Response1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        112
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Format Response1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Google Search1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify LinkedIn Search1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "booking_com_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Google Maps Search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "rainbow_pages_search": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "rainbow_pages_listing": {
+      "ai_tool": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "d0d2db69-32f5-40cb-825b-dc825b06a498",
+  "meta": {
+    "instanceId": "0b81a947ce45dfee802d1f8e748d506ed4453821693c869115ccf2981691b2d9"
+  },
+  "nodeGroups": [],
+  "id": "pHxJebZz1ZndAG3V",
+  "tags": []
+}
