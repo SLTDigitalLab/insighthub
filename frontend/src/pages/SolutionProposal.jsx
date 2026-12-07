@@ -19,7 +19,7 @@ import SolutionDiagramField from '../components/SolutionDiagramField';
 import { fieldLabel, userFieldPhrase, LABEL_SETTINGS } from '../utils/fieldLabels';
 import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
-import { isEditableStatus } from '../utils/proposalSteps';
+import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
 import ViewOnlyBanner from '../components/ViewOnlyBanner';
 
 // What differs between the Solution page and the Product + Solution page: the API it talks to, a few words, and who may use it.
@@ -591,7 +591,9 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
               actions={(
                 <>
                   {!viewOnly && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
-                  <button onClick={() => doExport('docx')} disabled={busy} style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0' }}><Download size={14} /> Word</button>
+                  <button onClick={() => doExport('docx')} disabled={busy || wordBlockedFor(proposal.status)}
+                    title={wordBlockedFor(proposal.status) ? 'Word download is not available for Confirmed / Completed proposals' : undefined}
+                    style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0', ...(wordBlockedFor(proposal.status) ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}><Download size={14} /> Word</button>
                   <button onClick={() => doExport('pdf')} disabled={busy} style={{ ...actionBtn, background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }}><Download size={14} /> PDF</button>
                   <button onClick={doSource} style={actionBtn}><FileSpreadsheet size={14} /> Original Excel</button>
                   {!viewOnly && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
