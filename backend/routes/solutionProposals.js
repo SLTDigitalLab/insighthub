@@ -23,9 +23,19 @@ function requireUser(req, res, next) {
   const verified = userService.verifyAccess(email);
   if (!verified || !verified.approved) return res.status(403).json({ error: 'Access not approved' });
   req.userEmail = email;
+  req.viewer = verified; // who is asking: decides which proposals they may see (userService.canSeeProposal)
   next();
 }
 router.use(requireUser);
+
+// A saved proposal (the :id of the route, or the `id` an export sends) may only be opened, exported or changed by someone who may see it:
+// admins all, a Section Manager their own + their account managers', everyone else their own. An unknown id is left to the route (404).
+function guardProposal(req, res, next) {
+  const id = (req.params && req.params.id) || (req.body && req.body.id);
+  const proposal = id ? proposalStorage.getProposalById(String(id)) : null;
+  if (proposal && !userService.canSeeProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You do not have access to this proposal' });
+  next();
+}
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const upload = multer({
@@ -69,7 +79,7 @@ router.post('/extract', async (req, res) => {
   } catch (e) { send(res, e, 'extract'); }
 });
 
-router.post('/export', async (req, res) => {
+router.post('/export', guardProposal, async (req, res) => {
   try {
     const format = req.body && req.body.format === 'pdf' ? 'pdf' : 'docx';
     const { fields, templateId, companyName, id, logo, diagram } = req.body || {};
@@ -117,7 +127,7 @@ router.post('/export', async (req, res) => {
 
 // The proposal is found by its id (an old reference still works as the key). The reference is never validated here: an empty, missing
 // or junk reference must not stop any action.
-const resolveRef = (req, res, next) => next();
+const resolveRef = guardProposal;
 
 router.post('/:id/regenerate', resolveRef, async (req, res) => {
   try {
@@ -156,6 +166,7 @@ router.put('/:id/fields', resolveRef, async (req, res) => {
 
 // shared with the Product + Solution routes (routes/productSolutionProposals.js)
 router.requireUser = requireUser;
+router.guardProposal = guardProposal;
 router.excelUpload = upload;
 
 module.exports = router;

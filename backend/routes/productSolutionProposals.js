@@ -46,7 +46,7 @@ router.post('/extract', async (req, res) => {
   } catch (e) { send(res, e, 'extract'); }
 });
 
-router.post('/export', async (req, res) => {
+router.post('/export', solutionRouter.guardProposal, async (req, res) => {
   try {
     const format = req.body && req.body.format === 'pdf' ? 'pdf' : 'docx';
     const { fields, templateId, companyName, id, logo, diagrams } = req.body || {};
@@ -70,7 +70,7 @@ router.post('/export', async (req, res) => {
   } catch (e) { send(res, e, 'export'); }
 });
 
-router.post('/:id/regenerate', async (req, res) => {
+router.post('/:id/regenerate', solutionRouter.guardProposal, async (req, res) => {
   try {
     const user = (req.body && req.body.user) || {};
     const result = await ps.regenerate(req.params.id, { ...user, email: user.email || req.userEmail });
@@ -79,7 +79,7 @@ router.post('/:id/regenerate', async (req, res) => {
   } catch (e) { send(res, e, 'regenerate'); }
 });
 
-router.get('/:id/source', (req, res) => {
+router.get('/:id/source', solutionRouter.guardProposal, (req, res) => {
   try {
     const { proposal } = ps.getProposal(req.params.id);
     const abs = docs.sourcePath(docs.keyOf(proposal));
@@ -93,11 +93,11 @@ router.get('/:id/source', (req, res) => {
   } catch (e) { send(res, e, 'source'); }
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', solutionRouter.guardProposal, (req, res) => {
   try { res.json({ success: true, ...ps.getProposal(req.params.id) }); } catch (e) { send(res, e, 'get'); }
 });
 
-router.put('/:id/fields', async (req, res) => {
+router.put('/:id/fields', solutionRouter.guardProposal, async (req, res) => {
   try {
     const { fields, companyName, logo, diagrams } = req.body || {};
     const proposal = await ps.saveFields(req.params.id, { fields, companyName, logo, diagrams }, req.userEmail);

@@ -46,7 +46,7 @@ const FULL = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
   const server = await new Promise(r => { const s = http.createServer(app).listen(0, () => r(s)); });
   const base = `http://127.0.0.1:${server.address().port}/api/proposals`;
   const headers = { 'x-user-email': 'rep@example.com' };
-  const get = (url, params) => axios.get(base + url, { headers, params, responseType: 'arraybuffer', validateStatus: () => true });
+  const get = (url, params, as = headers) => axios.get(base + url, { headers: as, params, responseType: 'arraybuffer', validateStatus: () => true });
   const generate = (email, company) => axios.post(`${base}/generate`, { business: { name: company, address: 'No 1, Galle Road, Colombo 03' }, productIds: [PRODUCTS[0].id], user: { email, name: 'Rep' } }, { validateStatus: () => true });
   const stored = company => storage.getAllProposals().find(p => p.companyName === company);
 
@@ -62,7 +62,8 @@ const FULL = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
     assert.strictEqual(saved.status, 'Draft');
     assert.strictEqual(saved.statusHistory.length, 1);
     assert.strictEqual(saved.statusHistory[0].status, 'Draft');
-    const word = await get(`/${saved.id}/download`, { format: 'docx' });
+    const own = { 'x-user-email': email }; // downloaded by whoever generated it (a rep only sees their own proposals)
+    const word = await get(`/${saved.id}/download`, { format: 'docx' }, own);
     assert.strictEqual(word.status, 200, Buffer.from(word.data).toString());
     const name = /filename="([^"]+)"/.exec(word.headers['content-disposition'])[1];
     const slug = company.replace(/\W+/g, '_');
@@ -70,7 +71,7 @@ const FULL = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
     const ref = r.data.fields.refNo;
     assert.strictEqual(name, ref === 'SLTM-' ? `${slug}_Original.docx` : `${ref}.docx`, name); // the Original step is named after its document reference; "SLTM-" is left out of the name
     assert.ok(wordText(Buffer.from(word.data)).includes(`Proposal Ref. No. ${ref}`) || wordText(Buffer.from(word.data)).includes(ref), 'the reference is in the Word file');
-    const pdf = await get(`/${saved.id}/download`, { format: 'pdf' });
+    const pdf = await get(`/${saved.id}/download`, { format: 'pdf' }, own);
     assert.strictEqual(pdf.status, 200, Buffer.from(pdf.data).toString());
     assert.ok(/filename="[^"]+\.pdf"/.test(pdf.headers['content-disposition']));
     return { saved, ref, response: r.data };
@@ -87,9 +88,11 @@ const FULL = /^SLTM-[A-Z0-9]+-[A-Z0-9]+-\d{8}$/;
     const { saved } = await wholeFlow('admin@example.com', 'Admin Co One', 'SLTM-');
     await wholeFlow('admin@example.com', 'Admin Co Two', 'SLTM-');
     assert.notStrictEqual(saved.id, stored('Admin Co Two').id);
-    assert.strictEqual((await get(`/${saved.id}/history`)).status, 200);
+    // asked as the admin who generated them (a rep only sees their own proposals)
+    const asAdmin = { 'x-user-email': 'admin@example.com' };
+    assert.strictEqual((await axios.get(`${base}/${saved.id}/history`, { headers: asAdmin, validateStatus: () => true })).status, 200);
     // status update and edit address the right proposal by id, not the first "SLTM-"
-    const st = await axios.post(`${base}/${stored('Admin Co Two').id}/status`, { status: 'Sent' }, { headers, validateStatus: () => true });
+    const st = await axios.post(`${base}/${stored('Admin Co Two').id}/status`, { status: 'Sent' }, { headers: asAdmin, validateStatus: () => true });
     assert.strictEqual(st.status, 200);
     assert.strictEqual(storage.getProposalById(saved.id).status, 'Draft');
     assert.strictEqual(storage.getProposalById(stored('Admin Co Two').id).status, 'Sent');

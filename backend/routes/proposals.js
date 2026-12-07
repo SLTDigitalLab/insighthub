@@ -285,10 +285,11 @@ router.post('/export', async (req, res) => {
 // ============================================================
 // SAVED PROPOSALS HISTORY ENDPOINTS
 // ============================================================
-router.get('/saved', (req, res) => {
+router.get('/saved', requireUser, (req, res) => {
   try {
-    // The list carries the current content only; every version's snapshot is fetched on demand (GET /:refNo/versions/:n)
-    const list = proposalStorage.getAllProposals().map(p => ({ ...p, versions: versionSummaries(p) }));
+    // The list carries the current content only; every version's snapshot is fetched on demand (GET /:refNo/versions/:n).
+    // Only the proposals the caller may see: admins all, a Section Manager their own + their account managers', everyone else their own
+    const list = proposalStorage.getAllProposals().filter(p => userService.canSeeProposal(req.viewer, p)).map(p => ({ ...p, versions: versionSummaries(p) }));
     res.json({ success: true, count: list.length, proposals: list });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -298,6 +299,8 @@ router.get('/saved', (req, res) => {
 router.delete('/saved/:id', requireUser, (req, res) => { // requireUser: the caller must be a known, approved user
   // Only admins and Section Managers may delete (the UI hides the button for everyone else; this stops direct API calls)
   if (!userService.canDeleteProposals(req.userRole, req.userDesignation)) return res.status(403).json({ error: 'Only admins and section managers can delete proposals' });
+  const target = proposalStorage.getProposalById(req.params.id);
+  if (target && !userService.canSeeProposal(req.viewer, target)) return res.status(403).json({ error: 'You can only delete proposals you can see' });
   try {
     proposalStorage.deleteProposal(req.params.id);
     res.json({ success: true, message: 'Proposal removed from system' });
@@ -350,6 +353,7 @@ function requireUser(req, res, next) {
   const verified = userService.verifyAccess(email);
   if (!verified || !verified.approved) return res.status(403).json({ error: 'Access not approved' });
   req.userEmail = email;
+  req.viewer = verified; // who is asking: decides which proposals they may see (userService.canSeeProposal)
   req.userRole = verified.role; // used by the delete permission check
   req.userDesignation = verified.user && verified.user.designation;
   next();
@@ -364,6 +368,7 @@ const singleUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 function resolveDocRequest(req, res, next) {
   const proposal = proposalStorage.getProposalById(req.params.refNo);
   if (!proposal) return res.status(404).json({ error: 'Proposal not found' });
+  if (!userService.canSeeProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You do not have access to this proposal' });
   req.proposal = proposal;
   req.proposalKey = proposalDocs.keyOf(proposal); // storage key: the reference when it is a safe folder name, otherwise the id
   // Changes need the version model; reading (GET) works on old-format records too, in memory
