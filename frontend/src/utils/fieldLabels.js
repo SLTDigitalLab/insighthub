@@ -5,6 +5,7 @@ export const LABEL_SETTINGS = {
   // lower-case word -> how it is written (abbreviations and short forms)
   words: {
     am: 'Account manager',
+    rebm: 'Section manager', // the template's rebm* tags hold the Secondary Contact (the user's Section Manager); REBM is now SME
     ack: 'Acknowledgement',
     qty: 'Quantity',
     vat: 'VAT',
