@@ -16,6 +16,11 @@ const USER_FIELDS = ['name', 'phone', 'email', 'designation', 'division'];
 // them is fine. Like GROUP_FLAG, a fixed name the template author writes.
 const MANAGER_TAGS = { rebmName: 'name', rebmDesignation: 'designation', rebmPhone: 'phone', rebmEmail: 'email', rebmDivision: 'division' };
 
+// The Product + Solution template's "Product Investment" table: the selected products' own prices, the same {#investment} table as the
+// Product proposal's. It is never asked from the agent (the quotation Excel is the Solution BOQ): productSolutionService fills one row per
+// selected product and the rep types the prices. Like MANAGER_TAGS, a fixed name the template author writes.
+const PRODUCT_INVESTMENT_TAG = 'investment';
+
 const clean = v => (v == null ? '' : String(v));
 const asText = v => (typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''));
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -364,4 +369,4 @@ function applyReference(schema, values, refNo, force = false, strict = false) {
   return out;
 }
 
-module.exports = { isReferenceTag, applyReference, GROUP_FLAG, USER_FIELDS, MANAGER_TAGS, flattenTags, buildSchema, agentSchema, sanitize, validate, priceWarnings, rowWarnings, reconcileTwins, dropDuplicateRows, emptyRow, parseNumber };
+module.exports = { isReferenceTag, applyReference, GROUP_FLAG, USER_FIELDS, MANAGER_TAGS, PRODUCT_INVESTMENT_TAG, flattenTags, buildSchema, agentSchema, sanitize, validate, priceWarnings, rowWarnings, reconcileTwins, dropDuplicateRows, emptyRow, parseNumber };

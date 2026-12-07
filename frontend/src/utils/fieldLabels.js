@@ -16,6 +16,11 @@ export const LABEL_SETTINGS = {
   names: {
     aboutXml: 'How we can help you',
     requirementsXml: 'Proposed solution',
+    investment: 'Product investment',
+  },
+  // a short line shown above a table on the edit screen
+  hints: {
+    investment: 'One row per selected product: type its prices here. The quotation Excel\'s items go in the investment rows (Solution BOQ) below.',
   },
   // a last word that only says how the template stores the value
   dropLastWord: ['xml'],

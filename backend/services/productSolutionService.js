@@ -120,13 +120,41 @@ async function productSections({ schema, products, productIds, customer, rep, va
   return out;
 }
 
+// ---- The "Product Investment" table (the products' own prices) ----------------------------------------------------------------
+// Like the Product proposal: one row per selected product, its name in the first column and the prices left for the rep to type. The
+// quotation Excel never fills it (the Excel's items are the Solution BOQ). previous = the rows a saved proposal already has: on Regenerate a
+// product keeps the row (and prices) the rep typed. Returns null when the template has no such table.
+const INVESTMENT = schemaSvc.PRODUCT_INVESTMENT_TAG;
+const sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+function productInvestment(schema, products, previous) {
+  const tag = schema.find(t => t.name === INVESTMENT && t.type === 'loop');
+  const cols = tag ? (tag.children || []).filter(c => c.type !== 'loop') : [];
+  if (!cols.length) return null;
+  const nameCol = cols[0].name;
+  const before = (Array.isArray(previous) ? previous : []).filter(isObj);
+  return products.map(p => {
+    const kept = before.find(r => sameName(r[nameCol], p.name));
+    return { ...schemaSvc.emptyRow(tag.children), ...(kept || {}), [nameCol]: kept ? kept[nameCol] : p.name };
+  });
+}
+// the table is the backend's, so nothing the checks said about it (missing, row / price warnings, run disagreements) is shown
+const aboutInvestment = w => w && (w.tag === INVESTMENT || /^investment(\[|\.|$)/.test(String(w.path || '')));
+function withProductInvestment(result, schema, products, previous) {
+  const rows = productInvestment(schema, products, previous);
+  if (!rows) return result;
+  result.values = { ...result.values, [INVESTMENT]: rows };
+  result.missing = (result.missing || []).filter(n => n !== INVESTMENT);
+  result.warnings = (result.warnings || []).filter(w => !aboutInvestment(w));
+  return result;
+}
+
 // Asks the workflow (one or more parallel runs, voted) and checks the combined answer against the template's schema.
 // A run that fails is left out of the vote; only if every run fails is the error raised. Never raises because of the reference.
-async function runAgent({ grid, schema, rep, products, refNo, refRequest, today, template, runs = AGENT_RUNS }) {
+async function runAgent({ grid, schema, rep, products, refNo, refRequest, today, template, runs = AGENT_RUNS, previousInvestment }) {
   const payload = {
     mode: 'productSolution',
     grid,
-    schema: schemaSvc.agentSchema(schema),
+    schema: schemaSvc.agentSchema(schema).filter(t => t.name !== INVESTMENT),
     products,
     user: { name: rep.name, phone: rep.phone, email: rep.email, designation: rep.designation, division: rep.division },
     ...(refNo ? { refNo } : (refRequest ? { refRequest } : {})),
@@ -144,13 +172,14 @@ async function runAgent({ grid, schema, rep, products, refNo, refRequest, today,
   const workflowRef = ([...new Set(refCandidates)].sort((a, b) => refCandidates.filter(x => x === b).length - refCandidates.filter(x => x === a).length)[0]) || '';
   const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, (rep.manager || {}).phone, (rep.manager || {}).email, workflowRef, today], rep, template && template.userSource);
   voted.disagreements.forEach(tag => result.warnings.push({ kind: 'row', path: tag, tag, row: null, column: null, value: '', reason: 'The runs of the AI agent disagreed on this table; please check its rows.' }));
+  withProductInvestment(result, schema, products, previousInvestment);
   if (template && template.id) store.mergeUserSource(template.id, result.userSource);
   const meta = { diagramTags: diagramTagsOf(schema, { diagramTags: good.flatMap(r => (Array.isArray(r.raw.diagramTags) ? r.raw.diagramTags : [])) }) };
   return { ...result, refNo: workflowRef, workflowMeta: meta, quotationRef: clean(good[0].raw.quotationRef) };
 }
 
 // Sheet -> grid -> workflow -> checked values. Shared by the first generation and by Regenerate.
-async function generate({ buffer, sheetName, user, productIds, refNo, template, customer }) {
+async function generate({ buffer, sheetName, user, productIds, refNo, template, customer, previousInvestment }) {
   const schema = schemaSvc.buildSchema(template.tags);
   const grid = grids.buildGrid(buffer, sheetName);
   if (!grid.cells.length) throw fail(422, `The sheet "${sheetName}" has no filled cells.`);
@@ -159,7 +188,7 @@ async function generate({ buffer, sheetName, user, productIds, refNo, template, 
   const rep = resolveRep(user);
   const section = refService.solutionSectionOf(rep.account);
   const result = await runAgent({
-    grid, schema, rep, products, template, today: colomboDate(),
+    grid, schema, rep, products, template, today: colomboDate(), previousInvestment,
     ...(refNo ? { refNo } : (section ? { refRequest: { type: 'productSolution', ...section } } : {})),
   });
   // the product parts of the proposal, as the Product flow writes them; the customer is the one the workflow read from the Excel
@@ -259,7 +288,7 @@ async function regenerate(id, user) {
   const ownRef = ownRefOf(proposal);
 
   // the workflow is told the saved reference, so it only echoes it (an empty / short one stays as it is)
-  const { schema, grid, result } = await generate({ buffer: fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName });
+  const { schema, grid, result } = await generate({ buffer: fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName, previousInvestment: proposal.fields && proposal.fields[INVESTMENT] });
   const previousMeta = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : {};
   const fields = finish(schema, result, ownRef, previousMeta);
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
@@ -291,4 +320,4 @@ async function saveFields(id, { fields, companyName, logo, diagrams }, userEmail
   return revised && revised.proposal;
 }
 
-module.exports = { productIdsOf, extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };
+module.exports = { productInvestment, productIdsOf, extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };

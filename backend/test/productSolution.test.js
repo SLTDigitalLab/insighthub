@@ -260,9 +260,14 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
   await ok('the tag list is read from the active template at generation time and sent to the workflow with its context', () => {
     const last = sent[sent.length - 1];
     const active = store.getActive(store.PS_TYPE);
-    // every tag except the Secondary Contact (Phase 2 #4: filled from the user's Section Manager, never asked from the workflow)
-    assert.deepStrictEqual(last.schema.map(t => t.name), active.tags.filter(t => t.name !== '_group' && !require('../services/solutionSchemaService').MANAGER_TAGS[t.name]).map(t => t.name));
+    // every tag except the Secondary Contact (Phase 2 #4: filled from the user's Section Manager) and the Product Investment table (one row
+    // per selected product, prices typed by the rep): neither is asked from the workflow
+    const { MANAGER_TAGS, PRODUCT_INVESTMENT_TAG } = require('../services/solutionSchemaService');
+    assert.deepStrictEqual(last.schema.map(t => t.name), active.tags.filter(t => t.name !== '_group' && !MANAGER_TAGS[t.name] && t.name !== PRODUCT_INVESTMENT_TAG).map(t => t.name));
     assert.ok(active.tags.some(t => t.name === 'rebmName'), 'the template has the Secondary Contact tags');
+    assert.ok(active.tags.some(t => t.name === PRODUCT_INVESTMENT_TAG), 'the template has the Product Investment table');
+    const saved = storage.getAllProposals().filter(p => p.proposalType === 'productSolution').pop();
+    assert.deepStrictEqual(saved.fields[PRODUCT_INVESTMENT_TAG].map(r => [r.name, r.oneTime]), saved.products.map(p => [p.name, '']), 'one row per selected product, prices left to the rep');
     assert.ok(last.schema.every(t => 'context' in t && 'type' in t), 'type and context travel with every tag');
     assert.ok(last.products.length === 2 && last.products[0].name === PRODUCTS[0].name, 'selected products');
     assert.ok(!('company' in last) && !('business' in last), 'no business is sent to the workflow');

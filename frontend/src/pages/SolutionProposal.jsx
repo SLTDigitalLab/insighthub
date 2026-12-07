@@ -16,7 +16,7 @@ import StructuredTextEditor from '../components/StructuredTextEditor';
 import CustomerLogoField from '../components/CustomerLogoField';
 import ProductDiagramsField from '../components/ProductDiagramsField';
 import SolutionDiagramField from '../components/SolutionDiagramField';
-import { fieldLabel, userFieldPhrase } from '../utils/fieldLabels';
+import { fieldLabel, userFieldPhrase, LABEL_SETTINGS } from '../utils/fieldLabels';
 import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
 import { isEditableStatus } from '../utils/proposalSteps';
@@ -183,6 +183,7 @@ function LoopTable({ tag, rows, path, prefix, onChange, warn }) {
   return (
     <div style={{ marginBottom: 18 }}>
       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>{label(tag.name)}</div>
+      {LABEL_SETTINGS.hints[tag.name] && <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: -2, marginBottom: 6 }}>{LABEL_SETTINGS.hints[tag.name]}</div>}
       {warn[`${prefix}${tag.name}`] && <div style={{ fontSize: '0.78rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 6 }}>{warn[`${prefix}${tag.name}`]}</div>}
       <div style={{ overflowX: 'auto', border: BORDER, borderRadius: 8 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
