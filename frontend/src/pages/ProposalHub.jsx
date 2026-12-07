@@ -59,6 +59,7 @@ export default function ProposalHub() {
   const [selectedProposal, setSelectedProposal] = useState(null);
   const [exportingId, setExportingId] = useState(null);
   const [viewOnly, setViewOnly] = useState(false); // a Confirmed / Completed product proposal opened with View
+  const [agentKey, setAgentKey] = useState(0); // bumped to give the generator a brand-new, blank ProposalAgent
   const [expandedRef, setExpandedRef] = useState(searchParams.get('expand') || null); // id of the archive row whose version/status panel is open (one at a time; refs like "SLTM-" are not unique)
 
   const showToast = (message, type = 'success') => {
@@ -258,8 +259,21 @@ export default function ProposalHub() {
     setViewOnly(false);
     try {
       localStorage.removeItem('insightHub_activeProposalSession');
-      sessionStorage.removeItem('insightHub_activeProposalTabSession');
+      sessionStorage.removeItem('insightHub_activeProposalSession');
     } catch {}
+  };
+
+  // The "Generate Proposal" tab after a saved proposal was opened with Edit / View: start a blank proposal. The editor stays mounted
+  // (hidden) between tabs, so it is replaced through its key; otherwise it keeps the old proposal and the id of an earlier generated one.
+  // A new proposal that is still being made (nothing opened from the archive) is kept when the user only looked at the archive.
+  const goToGenerator = () => {
+    if (selectedProposal) {
+      try { sessionStorage.removeItem('insightHub_activeProposalSession'); } catch {} // before the new editor reads it
+      setSelectedProposal(null);
+      setViewOnly(false);
+      setAgentKey(k => k + 1);
+    }
+    handleTabChange('generator');
   };
 
   const handleDeleteProposal = (id, refNo) => {
@@ -391,7 +405,7 @@ export default function ProposalHub() {
       )}
 
       {/* Top Header (shared with the Solution and Product + Solution pages) */}
-      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') setSelectedProposal(null); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
+      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
 
       {/* Main Content Area */}
       <main className="proposal-hub-main" style={{ flex: 1, padding: activeTab === 'generator' ? '20px 24px' : '32px 36px', maxWidth: activeTab === 'generator' ? '100%' : '1350px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
@@ -421,6 +435,7 @@ export default function ProposalHub() {
                 </div>
               )}
               <ProposalAgent
+                key={agentKey}
                 user={proposalUser || { name: userName, email: userEmail, designation: '', phone: '', division: '' }}
                 initialProposal={selectedProposal}
                 onClearProposal={handleStartFreshProposal}
