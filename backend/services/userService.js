@@ -115,7 +115,11 @@ class UserService {
   }
 
   getAllUsers() {
-    return this.users.map(({ approvalToken, declineToken, ...safeUser }) => safeUser);
+    // manager: the Section Manager in use for this user ({ id, name, auto }), so the Admin Portal can show and change it
+    return this.users.map(({ approvalToken, declineToken, ...safeUser }) => {
+      const m = this.managerOf(safeUser);
+      return { ...safeUser, manager: m ? { id: m.user.id, name: m.user.name || m.user.email, auto: m.auto } : null };
+    });
   }
 
   /**
@@ -155,6 +159,55 @@ class UserService {
     user.userType = hierarchy.userType;
     this.saveUsers();
     return user;
+  }
+
+  // ---- Section Manager of a user (Phase 2 #4) ------------------------------------------------------------------------------
+  // user.managerId: the id of the Section Manager an admin chose; 'none' = the admin chose no manager; missing / '' = automatic:
+  // the one approved Section Manager with the same section and sub-section (none when there is no such person or more than one).
+  // The manager is the Secondary Contact printed on the user's proposals.
+  isSectionManager(u) {
+    return !!u && ((u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType)));
+  }
+
+  sectionManagers() {
+    return this.users.filter(u => u.status === 'approved' && this.isSectionManager(u));
+  }
+
+  // { user, auto } or null
+  managerOf(user) {
+    if (!user) return null;
+    const id = String(user.managerId || '');
+    if (id === 'none') return null;
+    if (id) {
+      const chosen = this.users.find(u => u.id === id && u.id !== user.id && u.status === 'approved');
+      return chosen ? { user: chosen, auto: false } : null;
+    }
+    const sub = String(user.subSection || user.rebmArea || '').toUpperCase();
+    if (!user.section || !sub) return null;
+    const same = this.sectionManagers().filter(u => u.id !== user.id && u.section === user.section && String(u.subSection || u.rebmArea || '').toUpperCase() === sub);
+    return same.length === 1 ? { user: same[0], auto: true } : null;
+  }
+
+  // Admin: managerId = a Section Manager's id, 'none', or '' (back to automatic)
+  setManager(userId, managerId) {
+    const user = this.getUserById(userId);
+    if (!user) throw new Error('User not found.');
+    const id = String(managerId || '').trim();
+    if (id && id !== 'none') {
+      const m = this.getUserById(id);
+      if (!m || m.id === user.id || m.status !== 'approved' || !this.isSectionManager(m)) throw new Error('Choose an approved Section Manager.');
+    }
+    if (id) user.managerId = id; else delete user.managerId;
+    this.saveUsers();
+    return user;
+  }
+
+  // The manager's details as they print in the Secondary Contact box ('' for each when there is no manager)
+  managerContact(user) {
+    const m = this.managerOf(user);
+    const u = m ? m.user : {};
+    const clean = v => String(v == null ? '' : v).trim();
+    return { name: clean(u.name), designation: clean(u.designation), phone: clean(u.mobileNumber), email: clean(u.email), division: clean(u.department) || clean(u.rebmArea) };
   }
 
   getUserById(id) {

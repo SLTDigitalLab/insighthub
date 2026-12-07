@@ -1106,7 +1106,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <div className="proposal-two-col" style={S.two}>{field('Name', 'rebmName')}{field('Designation', 'rebmDesignation')}</div>
             <div className="proposal-two-col" style={S.two}>{field('Contact Number', 'rebmPhone')}{field('Email', 'rebmEmail')}</div>
             {field('Division', 'rebmDivision')}
-            <p style={S.meta}>Filled from the backend's proposal settings, not from your account. Empty fields print nothing.</p>
+            <p style={S.meta}>Filled from your Section Manager's InsightHub account (an admin sets who that is in the Admin Portal). You can change it here for this proposal; empty fields print nothing.</p>
           </Section>
 
           <Section title="Acknowledgements page">

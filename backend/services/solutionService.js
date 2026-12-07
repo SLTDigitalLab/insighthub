@@ -138,7 +138,7 @@ async function runAgent({ grid, schema, rep, refNo, refRequest, today, template 
     quotation = '';
   }
   const finalRef = refNo ? refService.sanitizeSolutionRef(refNo) || refNo : refService.safeSolutionRef(rep.account, quotation); // never throws, never ""
-  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, finalRef, today], rep, template && template.userSource);
+  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, (rep.manager || {}).phone, (rep.manager || {}).email, finalRef, today], rep, template && template.userSource);
   result.values = schemaSvc.applyReference(schema, result.values, finalRef, true, true);
   voted.disagreements.forEach(tag => result.warnings.push({ kind: 'row', path: tag, tag, row: null, column: null, value: '', reason: 'The runs of the AI agent disagreed on this table; please check its rows.' }));
   if (template && template.id) store.mergeUserSource(template.id, result.userSource);

@@ -285,6 +285,26 @@ const AdminPortal = () => {
     }
   };
 
+  // Phase 2 #4: the Section Manager of an Account Manager (printed as the Secondary Contact of their proposals).
+  // value: a Section Manager's id, 'none', or '' = automatic (the Section Manager of the same section and sub-section)
+  const [managerSaving, setManagerSaving] = useState('');
+  const saveManager = async (user, managerId) => {
+    setManagerSaving(user.id);
+    try {
+      const currentAdmin = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
+      await axios.post('/api/admin/user-manager', { userId: user.id, managerId, requesterEmail: currentAdmin }, { headers: { 'x-user-email': currentAdmin } });
+      showToast('Section manager updated.', 'success');
+      fetchUsers(undefined, false);
+    } catch (err) {
+      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update the section manager.', 'error');
+    } finally {
+      setManagerSaving('');
+    }
+  };
+  const sectionManagers = users
+    .filter(u => u.status === 'approved' && ((u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType))))
+    .sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+
   const saveProfile = async () => {
     const { user, section, subSection } = profileEdit;
     if (!/^[A-Za-z0-9]{1,20}$/.test(String(subSection).trim())) {
@@ -1354,6 +1374,27 @@ const AdminPortal = () => {
                           >
                             Edit designation
                           </button>
+                        )}
+                        {isApproved && !isSectionMgr && (
+                          <div style={{ marginTop: '0.55rem', fontSize: '0.72rem', color: '#475569', minWidth: 170 }}>
+                            <div style={{ fontWeight: 700 }}>Section manager</div>
+                            <select
+                              value={u.managerId || ''}
+                              disabled={managerSaving === u.id}
+                              onChange={e => saveManager(u, e.target.value)}
+                              title="Printed as the Secondary Contact of this user's proposals"
+                              style={{ marginTop: '0.2rem', width: '100%', maxWidth: 200, padding: '0.3rem', border: '1px solid #cbd5e1', borderRadius: '0.4rem', fontSize: '0.75rem', background: '#fff' }}
+                            >
+                              <option value="">{u.manager && u.manager.auto ? `Automatic: ${u.manager.name}` : 'Automatic: none found'}</option>
+                              {sectionManagers.filter(m => m.id !== u.id).map(m => (
+                                <option key={m.id} value={m.id}>{m.name || m.email}{m.subSection || m.rebmArea ? ` (${m.section === 'SME' ? 'SME - ' : ''}${m.subSection || m.rebmArea})` : ''}</option>
+                              ))}
+                              <option value="none">No section manager</option>
+                            </select>
+                            {!u.manager && u.managerId !== 'none' && (
+                              <div style={{ color: '#b45309', fontWeight: 700, marginTop: '0.2rem' }}>Not set: the Secondary Contact prints empty</div>
+                            )}
+                          </div>
                         )}
                       </td>
 

@@ -1481,6 +1481,21 @@ app.post('/api/admin/user-designation', (req, res) => {
   }
 });
 
+// Admin Portal: choose a user's Section Manager (printed as the Secondary Contact of their proposals).
+// managerId: a Section Manager's id, 'none', or '' = automatic (same section and sub-section)
+app.post('/api/admin/user-manager', (req, res) => {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
+    }
+    const { userId, managerId } = req.body || {};
+    userService.setManager(userId, managerId);
+    res.json({ success: true, user: userService.getAllUsers().find(u => u.id === userId) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // 6. Admin Portal: User Action (Approve / Decline / Revoke from Admin Dashboard)
 app.post('/api/admin/user-action', async (req, res) => {
   try {

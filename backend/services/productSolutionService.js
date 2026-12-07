@@ -142,7 +142,7 @@ async function runAgent({ grid, schema, rep, products, refNo, refRequest, today,
   const voted = voteSvc.vote(good.map(r => r.raw), schema, grid);
   const refCandidates = good.map(r => clean(r.raw.refNo)).filter(Boolean);
   const workflowRef = ([...new Set(refCandidates)].sort((a, b) => refCandidates.filter(x => x === b).length - refCandidates.filter(x => x === a).length)[0]) || '';
-  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, workflowRef, today], rep, template && template.userSource);
+  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, (rep.manager || {}).phone, (rep.manager || {}).email, workflowRef, today], rep, template && template.userSource);
   voted.disagreements.forEach(tag => result.warnings.push({ kind: 'row', path: tag, tag, row: null, column: null, value: '', reason: 'The runs of the AI agent disagreed on this table; please check its rows.' }));
   if (template && template.id) store.mergeUserSource(template.id, result.userSource);
   const meta = { diagramTags: diagramTagsOf(schema, { diagramTags: good.flatMap(r => (Array.isArray(r.raw.diagramTags) ? r.raw.diagramTags : [])) }) };

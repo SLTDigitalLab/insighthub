@@ -38,6 +38,8 @@ function resolveRep(sent = {}) {
     email,
     division: clean(sent.division) || clean(account.department) || clean(account.rebmArea),
     account,
+    // the user's Section Manager (Secondary Contact, Phase 2 #4): { name, designation, phone, email, division }, '' each when none
+    manager: userService.managerContact(found && found.status === 'approved' ? found : null),
   };
 }
 
@@ -90,6 +92,7 @@ function resolveSource(source, ctx, product) {
     case 'refNo': return ctx.refNo;
     case 'today': return ctx.today;
     case 'rep.name': case 'rep.designation': case 'rep.phone': case 'rep.email': case 'rep.division': return ctx.rep[source.slice(4)];
+    case 'manager.name': case 'manager.designation': case 'manager.phone': case 'manager.email': case 'manager.division': return ctx.rep.manager[source.slice(8)];
     case 'company.name': return clean(ctx.business.name);
     case 'company.address': return clean(ctx.business.address);
     case 'company.logo': return logoOf(ctx.business);
