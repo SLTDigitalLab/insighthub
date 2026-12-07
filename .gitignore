@@ -24,3 +24,6 @@ backend/data/solution_pending/
 
 backend/templates/active_template_*.docx
 backend/templates/*backup*.docx
+
+
+*.log
