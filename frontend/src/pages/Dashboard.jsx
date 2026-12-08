@@ -556,6 +556,7 @@ const Dashboard = () => {
     localStorage.removeItem('userEmail');
     localStorage.removeItem('userName');
     localStorage.removeItem('userRole');
+    localStorage.removeItem('canSeeProposals');
     localStorage.removeItem('insightHub_adminAuth');
     localStorage.removeItem('msalUser');
     navigate('/login');

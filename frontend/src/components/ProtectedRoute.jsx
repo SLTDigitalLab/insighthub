@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { ShieldCheck, Loader2 } from 'lucide-react';
 import axios from 'axios';
+import { ARCHIVE_KEY } from '../utils/proposalAccess';
 
 const ProtectedRoute = ({ children, requireAdmin = false }) => {
   const navigate = useNavigate();
@@ -39,6 +40,7 @@ const ProtectedRoute = ({ children, requireAdmin = false }) => {
             localStorage.removeItem('userEmail');
             localStorage.removeItem('userName');
             localStorage.removeItem('userRole');
+            localStorage.removeItem(ARCHIVE_KEY);
             localStorage.removeItem('insightHub_adminAuth');
             navigate('/login', {
               replace: true,
@@ -67,6 +69,7 @@ const ProtectedRoute = ({ children, requireAdmin = false }) => {
 
           localStorage.setItem('userRole', role || 'user');
           localStorage.setItem('userDesignation', res.data.user?.designation || ''); // lets the UI show Section Manager-only actions
+          localStorage.setItem(ARCHIVE_KEY, res.data.canSeeProposals ? '1' : '0'); // the Generated Proposals archive (admins and Section Managers)
           setIsAllowed(true);
         } else {
           // Verification failed

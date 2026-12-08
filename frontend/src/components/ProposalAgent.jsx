@@ -653,7 +653,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     <div style={S.bizBar}>
       {/* from the editor this goes back to the product list; Generate there makes a NEW proposal (new reference), this one is kept as it is */}
       <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}
-        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays as it is in Generated Proposals.' : undefined}>
+        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays saved as it is.' : undefined}>
         <ArrowLeft size={16} /> {step === 'edit' ? 'Pick other products (new proposal)' : 'Change business'}
       </button>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -1270,7 +1270,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
         title="Leave without saving?"
         message={saveTarget
           ? 'You have edits on this proposal that are not saved. Click "Save changes" first to keep them, or leave and lose them.'
-          : 'You have edits on this proposal that are not saved. The generated proposal is in Generated Proposals, but the edits made after generating will be lost.'}
+          : 'You have edits on this proposal that are not saved. The generated proposal is saved, but the edits made after generating will be lost.'}
         confirmText="Leave without saving"
         cancelText="Stay on this page"
         variant="warning"

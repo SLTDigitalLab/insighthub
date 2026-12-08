@@ -403,12 +403,17 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
 
   console.log('Archive: status, history, delete permissions work as for the other types');
   await ok('listed with its type; status updates and version history work; only admins / section managers delete', async () => {
-    const list = JSON.parse(Buffer.from((await http2('get', '/saved')).data).toString()).proposals;
+    const asAdmin = { 'x-user-email': 'admin@example.com' };
+    assert.strictEqual((await http2('get', '/saved')).status, 403, 'an account manager gets no Generated Proposals list');
+    const list = (await axios.get(`${base}/saved`, { headers: asAdmin })).data.proposals;
     const mine = list.find(p => p.id === first.id);
     assert.strictEqual(mine.proposalType, 'productSolution');
     assert.ok(mine.versions.length >= 3 && mine.versions[0].versionNumber === 1);
     const form = new FormData(); form.append('status', 'Sent'); form.append('note', 'sent');
-    const st = await axios.post(`${base}/${first.id}/status`, form, { headers: asRep, validateStatus: () => true });
+    const denied = await axios.post(`${base}/${first.id}/status`, form, { headers: asRep, validateStatus: () => true });
+    assert.strictEqual(denied.status, 403, 'an account manager does not change the status');
+    const form2 = new FormData(); form2.append('status', 'Sent'); form2.append('note', 'sent');
+    const st = await axios.post(`${base}/${first.id}/status`, form2, { headers: asAdmin, validateStatus: () => true });
     assert.strictEqual(st.status, 200, JSON.stringify(st.data));
     const hist = JSON.parse(Buffer.from((await http2('get', `/${first.id}/history`)).data).toString());
     assert.strictEqual(hist.status, 'Sent');

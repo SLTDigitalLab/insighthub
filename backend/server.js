@@ -989,7 +989,8 @@ app.post('/api/auth/verify-access', (req, res) => {
     const result = userService.verifyAccess(email);
     res.json({
       success: true,
-      ...result
+      ...result,
+      canSeeProposals: userService.canSeeArchive(result), // the Generated Proposals archive: admins and Section Managers only
     });
   } catch (err) {
     console.error('[Verify Access Error]', err);

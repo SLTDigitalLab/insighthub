@@ -285,7 +285,7 @@ router.post('/export', async (req, res) => {
 // ============================================================
 // SAVED PROPOSALS HISTORY ENDPOINTS
 // ============================================================
-router.get('/saved', requireUser, (req, res) => {
+router.get('/saved', requireUser, requireArchive, (req, res) => {
   try {
     // The list carries the current content only; every version's snapshot is fetched on demand (GET /:refNo/versions/:n).
     // Only the proposals the caller may see: admins all, a Section Manager their own + their account managers', everyone else their own
@@ -356,6 +356,13 @@ function requireUser(req, res, next) {
   req.viewer = verified; // who is asking: decides which proposals they may see (userService.canSeeProposal)
   req.userRole = verified.role; // used by the delete permission check
   req.userDesignation = verified.user && verified.user.designation;
+  next();
+}
+
+// The Generated Proposals archive (the list, status updates and their documents) is for admins and Section Managers only
+// (userService.canSeeArchive). An Account Manager only generates: the UI shows them no archive; this stops direct API calls.
+function requireArchive(req, res, next) {
+  if (!userService.canSeeArchive(req.viewer)) return res.status(403).json({ error: 'Only admins and section managers can see generated proposals' });
   next();
 }
 
@@ -465,7 +472,7 @@ router.put('/:refNo/fields', requireUser, resolveDocRequest, (req, res) => {
 });
 
 // Adds a history entry (+ optional documents) and makes it the proposal's current status
-router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
+router.post('/:refNo/status', requireUser, requireArchive, resolveDocRequest, (req, res) => {
   statusUpload(req, res, err => {
     if (err) return res.status(400).json({ error: uploadError(err) });
     const stored = [];
@@ -518,7 +525,7 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
 });
 
 // Adds or replaces one document on an existing history entry (upload field: file)
-router.post('/:refNo/history/:historyId/documents/:docType', requireUser, resolveDocRequest, (req, res) => {
+router.post('/:refNo/history/:historyId/documents/:docType', requireUser, requireArchive, resolveDocRequest, (req, res) => {
   const entry = req.proposal.statusHistory.find(h => h.id === req.params.historyId);
   if (!entry) return res.status(404).json({ error: 'History entry not found' });
   // a Completed proposal is final, but its documents (UAT, agreement) can still be added or replaced on its Completed step

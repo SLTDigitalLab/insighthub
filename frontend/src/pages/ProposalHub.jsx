@@ -16,16 +16,20 @@ import SolutionTemplatePanel from '../components/SolutionTemplatePanel';
 import ProductSolutionTemplatePanel from '../components/ProductSolutionTemplatePanel';
 import ProposalHubHeader from '../components/ProposalHubHeader';
 import { saveBlob } from '../utils/saveBlob';
+import { canSeeProposals } from '../utils/proposalAccess';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
 export default function ProposalHub() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // The Generated Proposals archive is for admins and Section Managers only (utils/proposalAccess.js); an Account Manager who opens an
+  // archive link gets the generator
+  const [archiveAllowed] = useState(canSeeProposals);
   const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive'
-  const [activeTab, setActiveTab] = useState(activeTabParam);
+  const [activeTab, setActiveTab] = useState(activeTabParam === 'archive' && !archiveAllowed ? 'generator' : activeTabParam);
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
-  const [archiveOnly] = useState(searchParams.get('only') === 'archive');
+  const [archiveOnly] = useState(searchParams.get('only') === 'archive' && archiveAllowed);
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [canDelete, setCanDelete] = useState(false); // admin or Section Manager
@@ -78,11 +82,12 @@ export default function ProposalHub() {
     const adminRole = localStorage.getItem('userRole') === 'admin' || adminEmails.includes(email);
     setIsAdmin(adminRole);
     if (!adminRole && activeTab === 'template') handleTabChange('generator'); // template upload is admin-only
+    if (!archiveAllowed && activeTabParam === 'archive') handleTabChange('generator'); // the archive is for admins and Section Managers
     // Delete is for admins and Section Managers only (Account Managers do not see it)
     setCanDelete(adminRole || /section\s*manager/i.test(localStorage.getItem('userDesignation') || ''));
 
     fetchTemplateInfo();
-    fetchSavedProposals();
+    if (archiveAllowed) fetchSavedProposals();
 
     if (email) {
       axios.post('/api/auth/verify-access', { email })
@@ -437,7 +442,7 @@ export default function ProposalHub() {
                 viewOnly={viewOnly}
                 onViewBack={handleViewBack}
                 onProposalGenerated={() => {
-                  fetchSavedProposals();
+                  if (archiveAllowed) fetchSavedProposals();
                 }}
               />
             </div>

@@ -1,5 +1,6 @@
 // Who sees which generated proposals: admins all; a Section Manager their own + the ones of the account managers whose Section Manager
-// they are (the Phase 2 #4 link); everyone else only their own. Runs the real routes against a temporary data folder.
+// they are (the Phase 2 #4 link). Account Managers only generate: no Generated Proposals list and no status updates, but the proposal
+// they have just generated stays theirs to edit and download. Runs the real routes against a temporary data folder.
 //   node test/proposalAccess.test.js
 const fs = require('fs');
 const os = require('os');
@@ -52,9 +53,27 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
   await ok('admin: every proposal', async () => {
     assert.deepStrictEqual(await listOf('dineshpi@slt.com.lk'), Object.values(p).map(x => x.refNo).sort());
   });
-  await ok('account manager: only their own', async () => {
-    assert.deepStrictEqual(await listOf('am1@slt.com.lk'), ['P-AM1']);
-    assert.deepStrictEqual(await listOf('mob@mobitel.lk'), ['P-MOB']);
+  await ok('account manager: no Generated Proposals list at all', async () => {
+    assert.strictEqual((await axios.get(`${base}/saved`, as('am1@slt.com.lk'))).status, 403);
+    assert.strictEqual((await axios.get(`${base}/saved`, as('mob@mobitel.lk'))).status, 403);
+  });
+  await ok('the archive flag: admins and Section Managers only', async () => {
+    const flag = email => userService.canSeeArchive(userService.verifyAccess(email));
+    assert.strictEqual(flag('dineshpi@slt.com.lk'), true);
+    assert.strictEqual(flag('sm.cpn@slt.com.lk'), true);
+    assert.strictEqual(flag('am1@slt.com.lk'), false);
+    assert.strictEqual(flag('mob@mobitel.lk'), false);
+    assert.strictEqual(flag('stranger@x.com'), false);
+  });
+  await ok('account manager: no status update or status document, even on their own proposal', async () => {
+    assert.strictEqual((await axios.post(`${base}/${p.am1.id}/status`, { status: 'Sent' }, as('am1@slt.com.lk'))).status, 403);
+    assert.strictEqual((await axios.post(`${base}/${p.am1.id}/history/x/documents/po`, {}, as('am1@slt.com.lk'))).status, 403);
+    assert.strictEqual(storage.getProposalById(p.am1.id).status, p.am1.status, 'status unchanged');
+  });
+  await ok("Section Manager: may update the status of their team's proposals", async () => {
+    const r = await axios.post(`${base}/${p.am1.id}/status`, { status: 'Sent' }, as('sm.cpn@slt.com.lk'));
+    assert.notStrictEqual(r.status, 403, JSON.stringify(r.data));
+    assert.strictEqual((await axios.post(`${base}/${p.am3.id}/status`, { status: 'Sent' }, as('sm.cpn@slt.com.lk'))).status, 403, 'not their team');
   });
   await ok('Section Manager: their own + their account managers\' (automatic, same section / sub-section)', async () => {
     assert.deepStrictEqual(await listOf('sm.cpn@slt.com.lk'), ['P-AM1', 'P-AM2', 'P-SMCPN']);

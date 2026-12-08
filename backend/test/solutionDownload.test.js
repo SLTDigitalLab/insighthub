@@ -35,7 +35,7 @@ const headers = { 'x-user-email': EMAIL };
 const wordText = buf => new PizZip(buf).file('word/document.xml').asText().replace(/<[^>]+>/g, '');
 
 (async () => {
-  userService.inviteUser({ email: EMAIL, name: 'DL Tester', section: 'SME', subSection: 'WPE' });
+  userService.inviteUser({ email: EMAIL, name: 'DL Tester', section: 'SME', subSection: 'WPE', designation: 'Section Manager' }); // a Section Manager: status updates are for Section Managers and admins
   const template = tmplSvc.uploadAndActivate({ buffer: build(), filename: 'dl_template.docx', uploadedBy: 'tester' }).template;
 
   const app = express();
