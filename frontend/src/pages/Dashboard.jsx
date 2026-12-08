@@ -776,7 +776,6 @@ const Dashboard = () => {
     return true;
   }) : results;
 
-  const leadDisplayColumns = ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score'];
   const leadDisplayColumns = (isLeadResults && results[0] && (results[0]['Registration Details'] || results[0]['Recommended Mobitel Products']))
     ? ['Company Name', 'Registration Details', 'Industry', 'Location', 'Contact Number', 'Recommended Mobitel Products', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
     : (isLeadResults && results[0])
