@@ -9,6 +9,8 @@ import axios from 'axios';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { fetchProductRecommendations, fetchMeetingPreparation, fetchCustomerResearch } from '../api';
+import { buildBusinessActionPrompt } from '../utils/businessActionPrompts';
+import { formatSriLankanPhoneNumber } from '../utils/sriLankanPhoneNumbers';
 
 // Star Rating Component
 
@@ -199,43 +201,69 @@ const BusinessDetail = () => {
   }, [decodedName]);
 
   const handleGenerate = async (type) => {
-    const setLoading = type === 'research' ? setLoadingResearch : type === 'meeting' ? setLoadingMeeting : setLoadingProduct;
-    const setResultsFn = type === 'research' ? setResearchResults : type === 'meeting' ? setMeetingResults : setProductResults;
+    const actions = {
+      research: {
+        setLoading: setLoadingResearch,
+        setResults: setResearchResults,
+        fetch: fetchCustomerResearch,
+        label: 'Customer Research'
+      },
+      meeting: {
+        setLoading: setLoadingMeeting,
+        setResults: setMeetingResults,
+        fetch: fetchMeetingPreparation,
+        label: 'Meeting Preparation'
+      },
+      product: {
+        setLoading: setLoadingProduct,
+        setResults: setProductResults,
+        fetch: fetchProductRecommendations,
+        label: 'Product Recommendations'
+      }
+    };
+    const action = actions[type];
+    if (!action) {
+      showToast('This business action is not available.', 'error');
+      return;
+    }
 
-    setLoading(true);
+    action.setLoading(true);
+    action.setResults(null);
 
     try {
-      const promptText = decodedName;
-      let responseData = null;
-
-      if (type === 'research') {
-        responseData = await fetchCustomerResearch(promptText);
-      } else if (type === 'meeting') {
-        responseData = await fetchMeetingPreparation(promptText);
-      } else if (type === 'product') {
-        responseData = await fetchProductRecommendations(promptText);
+      const promptText = buildBusinessActionPrompt(type, {
+        ...(business || {}),
+        'Company Name': business?.['Company Name'] || decodedName
+      });
+      const responseData = await action.fetch(promptText);
+      if (responseData?.success === false) {
+        throw new Error(responseData.error || `${action.label} failed.`);
       }
 
+      let actionResults = [];
       if (responseData && responseData.results && Array.isArray(responseData.results)) {
-        setResultsFn(responseData.results);
+        actionResults = responseData.results;
       } else if (Array.isArray(responseData)) {
-        setResultsFn(responseData);
+        actionResults = responseData;
       } else if (typeof responseData === 'object' && responseData.output) {
         try {
           const jsonMatch = responseData.output.match(/\[[\s\S]*\]/);
-          if (jsonMatch) setResultsFn(JSON.parse(jsonMatch[0]));
-          else setResultsFn([{ 'Response': responseData.output }]);
+          if (jsonMatch) actionResults = JSON.parse(jsonMatch[0]);
+          else actionResults = [{ 'Response': responseData.output }];
         } catch {
-          setResultsFn([{ 'Response': responseData.output }]);
+          actionResults = [{ 'Response': responseData.output }];
         }
-      } else {
-        setResultsFn([]);
+      }
+
+      action.setResults(actionResults);
+      if (actionResults.length === 0) {
+        showToast(`${action.label} returned no usable results.`, 'info');
       }
     } catch (err) {
       console.error(`Error generating ${type}:`, err);
       showToast(`Failed to generate ${type} results: ${err.response?.data?.error || err.message}`, 'error');
     } finally {
-      setLoading(false);
+      action.setLoading(false);
     }
   };
 
@@ -428,7 +456,7 @@ const BusinessDetail = () => {
           </div>
           <div className="business-meta-item">
             <Phone size={16} />
-            <span style={{ color: '#10b981' }}>{business['Contact Number'] || 'N/A'}</span>
+            <span style={{ color: '#10b981' }}>{formatSriLankanPhoneNumber(business['Contact Number']) || 'N/A'}</span>
           </div>
           <div className="business-meta-item">
             <Star size={16} color="#fbbf24" />

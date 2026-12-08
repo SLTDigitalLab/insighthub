@@ -12,6 +12,8 @@ const { extractText, chunkText } = require('./services/documentProcessor');
 const chromaService = require('./services/chromaService');
 const userService = require('./services/userService');
 const searchHistoryService = require('./services/searchHistoryService');
+const { normalizeLeadDataSources } = require('./services/leadSourceService');
+const { normalizeLeadContactNumbers } = require('./services/phoneNumberService');
 
 const monitoring = require('./monitoring');
 
@@ -350,12 +352,13 @@ app.post('/api/find-new-businesses', async (req, res) => {
 
     console.log(`[Find New Businesses] Forwarding prompt to live n8n Cloud Agent (attached ${registryChunks.length} registry chunks)`);
     const n8nResults = await queryN8nWebhook('find-new-businesses', finalPrompt);
+    const results = normalizeLeadContactNumbers(normalizeLeadDataSources(n8nResults || []));
 
     return res.json({
       success: true,
       agent: "Find New Businesses (Sunday Observer Registry)",
-      resultsCount: n8nResults ? n8nResults.length : 0,
-      results: n8nResults || []
+      resultsCount: results.length,
+      results
     });
   } catch (err) {
     console.error('[Find New Businesses Proxy Error]', err.message);
@@ -420,20 +423,21 @@ app.post('/api/lead-discovery', async (req, res) => {
     }
 
     console.log(`[Lead Discovery] Requesting live n8n scrape for: "${prompt}"`);
-    const n8nResults = await queryN8nWebhook('lead-discovery', prompt);
+    const n8nResults = await queryN8nWebhook('lead-discovery-rainbow-pages', prompt);
+    const results = normalizeLeadContactNumbers(normalizeLeadDataSources(n8nResults || []));
 
     return res.json({
       success: true,
       agent: "Find new businesses (Live n8n Cloud)",
-      resultsCount: n8nResults ? n8nResults.length : 0,
-      results: n8nResults || []
+      resultsCount: results.length,
+      results
     });
   } catch (err) {
     console.error('[Lead Discovery Proxy Error]', err.message);
     const status = err.response?.status === 524 ? 524 : 500;
     return res.status(status).json({
       success: false,
-      error: getFriendlyErrorMessage(err, prompt)
+      error: getFriendlyErrorMessage(err, req.body?.prompt)
     });
   }
 });
@@ -447,10 +451,10 @@ app.post('/api/all-search-results', async (req, res) => {
     }
 
     console.log(`[All Search Results] Requesting comprehensive scrape for: "${prompt}"`);
-    const n8nResults = await queryN8nWebhook('lead-discovery', prompt);
+    const n8nResults = await queryN8nWebhook('lead-discovery-rainbow-pages', prompt);
 
     // Process all results, computing Lead Score for entries if absent, preserving ALL scores
-    const allLeads = (n8nResults || []).map(item => {
+    const allLeads = normalizeLeadContactNumbers(normalizeLeadDataSources((n8nResults || []).map(item => {
       let score = item['Lead Score'];
       if (!score || score === 'null' || score === 'N/A') {
         const rating = parseFloat(item['Customer Rating']) || 0;
@@ -463,7 +467,7 @@ app.post('/api/all-search-results', async (req, res) => {
         ...item,
         'Lead Score': score
       };
-    });
+    })));
 
     return res.json({
       success: true,
@@ -526,7 +530,7 @@ Return a structured JSON array with "Category" and "Details" for each section.`;
     console.error('[Customer Research Proxy Error]', err.message);
     return res.status(500).json({
       success: false,
-      error: getFriendlyErrorMessage(err, prompt)
+      error: getFriendlyErrorMessage(err, req.body?.prompt)
     });
   }
 });
@@ -741,7 +745,7 @@ app.post('/api/recommendations', async (req, res) => {
     });
   } catch (err) {
     console.error('[Recommendation Error]', err.message);
-    return res.status(500).json({ success: false, error: getFriendlyErrorMessage(err, prompt) });
+    return res.status(500).json({ success: false, error: getFriendlyErrorMessage(err, req.body?.prompt) });
   }
 });
 

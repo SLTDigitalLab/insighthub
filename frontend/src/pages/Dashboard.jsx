@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, LogOut, Users, Briefcase, FileText, Package, Download, Loader2, AlertCircle, ChevronRight, Mail, Star, Phone, ExternalLink, CheckCircle, UploadCloud, X, Database, Trash2, Sparkles, Compass, Filter, ShieldCheck, History, ClipboardList, Menu } from 'lucide-react';
+import { Search, LogOut, Users, Briefcase, FileText, Package, Download, Loader2, AlertCircle, ChevronRight, Mail, Star, ExternalLink, CheckCircle, UploadCloud, X, Database, Trash2, Sparkles, Compass, Filter, ShieldCheck, History, ClipboardList, Menu } from 'lucide-react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -21,6 +21,9 @@ import {
   sendResultsEmail,
   saveSearchHistory
 } from '../api';
+import { DATA_SOURCE_FILTERS, rowHasDataSource } from '../utils/dataSources';
+import { getUniqueBusinessBatch } from '../utils/businessResultBatches';
+import { formatSriLankanPhoneNumber, normalizeLeadContactNumbers } from '../utils/sriLankanPhoneNumbers';
 import ProposalAgent from '../components/ProposalAgent';
 import ConfirmModal from '../components/ConfirmModal';
 
@@ -460,6 +463,7 @@ const Dashboard = () => {
 
   const [toast, setToast] = useState(null);
   const [scoreFilter, setScoreFilter] = useState('all');
+  const [dataSourceFilter, setDataSourceFilter] = useState('all');
   const [tableSearch, setTableSearch] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -520,7 +524,11 @@ const Dashboard = () => {
         if (matchingAgent) setActiveAgent(matchingAgent);
       }
       if (location.state.cachedResults && Array.isArray(location.state.cachedResults)) {
-        setResults(location.state.cachedResults);
+        const cachedResults = ['lead', 'newBusinesses'].includes(location.state.reRunAgentId)
+          ? normalizeLeadContactNumbers(location.state.cachedResults)
+          : location.state.cachedResults;
+        setResults(cachedResults);
+        setDataSourceFilter('all');
         showToast('Loaded saved results from search history!', 'info');
       }
     }
@@ -539,6 +547,7 @@ const Dashboard = () => {
     setPrompt('');
     setTableSearch('');
     setScoreFilter('all');
+    setDataSourceFilter('all');
     setMobileMenuOpen(false);
     navigate('/');
   };
@@ -560,6 +569,7 @@ const Dashboard = () => {
     setResults(null);
     setError(null);
     setScoreFilter('all');
+    setDataSourceFilter('all');
     setTableSearch('');
 
     try {
@@ -581,11 +591,14 @@ const Dashboard = () => {
         responseData = await fetchHelpImproveService(prompt);
       }
 
-      const finalItems = (responseData && responseData.results && Array.isArray(responseData.results))
+      const rawFinalItems = (responseData && responseData.results && Array.isArray(responseData.results))
         ? responseData.results
         : Array.isArray(responseData)
         ? responseData
         : [];
+      const finalItems = ['lead', 'newBusinesses'].includes(activeAgent.id)
+        ? normalizeLeadContactNumbers(rawFinalItems)
+        : rawFinalItems;
 
       setResults(finalItems);
 
@@ -614,22 +627,23 @@ const Dashboard = () => {
     setLoadingMore(true);
 
     try {
-      // Collect up to 25 already displayed business names to avoid duplicates and prevent token bloat
       const existingNames = results
-        .map(r => r['Company Name'] || r['Product'] || r['Section'] || '')
+        .map(r => r['Company Name'] || '')
         .filter(Boolean)
-        .slice(0, 25);
-
-      const exclusionText = existingNames.length > 0
-        ? ` (IMPORTANT: Exclude already discovered businesses: ${existingNames.join(', ')})`
-        : '';
-      const morePrompt = `${prompt}. Discover 10 additional new distinct businesses or results${exclusionText}.`;
+        .join('\n- ');
+      const morePrompt = [
+        `Original search request: ${prompt}`,
+        `Continuation: Find 10 additional distinct businesses that match the original request. The current result set contains ${results.length} businesses.`,
+        'Treat the exclusion list below as businesses returned in previous batches. Do not include them again, including alternate spellings or legal-name variants. Keep deduplicating overlaps between sources within this batch as usual.',
+        'If your first search queries mainly return excluded businesses, refine the search with alternative query terms, nearby relevant areas, or additional result pages. Return only verified new businesses in the usual JSON format; do not invent results.',
+        existingNames ? `Previously returned businesses to exclude:\n- ${existingNames}` : ''
+      ].filter(Boolean).join('\n\n');
 
       console.log(`[InsightHub Gateway] Loading more results for "${activeAgent.name}" with prompt: "${morePrompt}"`);
 
-      let responseData = null;
-      if (activeAgent.id === 'lead') {
-        responseData = await fetchLeadDiscovery(morePrompt);
+      const responseData = await fetchLeadDiscovery(morePrompt);
+      if (responseData?.success === false) {
+        throw new Error(responseData.error || 'The business search could not load another batch.');
       }
 
       const newItems = Array.isArray(responseData?.results)
@@ -637,19 +651,10 @@ const Dashboard = () => {
         : Array.isArray(responseData)
         ? responseData
         : [];
+      const itemsToAdd = getUniqueBusinessBatch(results, newItems, 10);
 
-      if (newItems.length > 0) {
-        const existingKeys = new Set(
-          results.map(r => (r['Company Name'] || r['Product'] || JSON.stringify(r)).toLowerCase().trim())
-        );
-
-        const uniqueItems = newItems.filter(item => {
-          const key = (item['Company Name'] || item['Product'] || JSON.stringify(item)).toLowerCase().trim();
-          return !existingKeys.has(key);
-        });
-
-        const itemsToAdd = uniqueItems.length > 0 ? uniqueItems : newItems;
-        const updatedResults = [...(results || []), ...itemsToAdd];
+      if (itemsToAdd.length > 0) {
+        const updatedResults = [...results, ...itemsToAdd];
         setResults(updatedResults);
         showToast(`Loaded ${itemsToAdd.length} more results! (${updatedResults.length} total)`, 'success');
 
@@ -662,7 +667,7 @@ const Dashboard = () => {
           results: updatedResults
         }).catch(err => console.warn('[Auto-Save History Warning]', err.message));
       } else {
-        showToast('No more additional results found for this query.', 'info');
+        showToast('No new businesses were found in this batch. Try again or broaden your search.', 'info');
       }
     } catch (err) {
       console.error('[Load More Error]', err);
@@ -747,11 +752,18 @@ const Dashboard = () => {
   const highCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && (String(r['Lead Score']).includes('Hot') || String(r['Lead Score']).includes('High'))).length : 0;
   const medCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && String(r['Lead Score']).includes('Medium')).length : 0;
   const lowCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && String(r['Lead Score']).includes('Low')).length : 0;
+  const dataSourceCounts = isLeadResults
+    ? Object.fromEntries(DATA_SOURCE_FILTERS.map(source => [
+      source.id,
+      (results || []).filter(row => rowHasDataSource(row, source.id)).length
+    ]))
+    : {};
 
   const displayedResults = isLeadResults ? (results || []).filter(row => {
     if (scoreFilter === 'High' && !(row['Lead Score'] && (String(row['Lead Score']).includes('Hot') || String(row['Lead Score']).includes('High')))) return false;
     if (scoreFilter === 'Medium' && !(row['Lead Score'] && String(row['Lead Score']).includes('Medium'))) return false;
     if (scoreFilter === 'Low' && !(row['Lead Score'] && String(row['Lead Score']).includes('Low'))) return false;
+    if (!rowHasDataSource(row, dataSourceFilter)) return false;
 
     if (tableSearch.trim()) {
       const q = tableSearch.toLowerCase();
@@ -765,13 +777,12 @@ const Dashboard = () => {
   }) : results;
 
   const leadDisplayColumns = (isLeadResults && results[0] && (results[0]['Registration Details'] || results[0]['Recommended Mobitel Products']))
-    ? ['Company Name', 'Registration Details', 'Industry', 'Location', 'Recommended Mobitel Products', 'Lead Score'].filter(col => results && results[0] && results[0][col] !== undefined)
+    ? ['Company Name', 'Registration Details', 'Industry', 'Location', 'Contact Number', 'Recommended Mobitel Products', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
     : (isLeadResults && results[0])
-      ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score'].filter(col => results && results[0] && results[0][col] !== undefined)
-      : ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score'];
+      ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
+      : ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'];
 
   const showRetryBanner = Boolean(results && Array.isArray(results) && results.length > 0 && !loading && isLikelyFailedResult(results));
-
   return (
     <div className="dashboard-container">
       {/* Mobile Top Header (<= 1024px) */}
@@ -946,6 +957,7 @@ const Dashboard = () => {
                   setResults(null);
                   setError(null);
                   setScoreFilter('all');
+                  setDataSourceFilter('all');
                   setTableSearch('');
                 }}
                 style={{
@@ -1341,9 +1353,9 @@ const Dashboard = () => {
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 'bold', color: '#0f172a', margin: 0 }}>
                   Results <span style={{ color: '#64748b', fontWeight: 'normal', fontSize: '0.85rem' }}>({results.length} total discovered)</span>
                 </h3>
-                {isLeadResults && scoreFilter !== 'all' && (
+                {isLeadResults && (scoreFilter !== 'all' || dataSourceFilter !== 'all') && (
                   <span style={{ fontSize: '0.78rem', color: '#0066FF', fontWeight: 600 }}>
-                    Showing {displayedResults.length} with {scoreFilter} Priority
+                    Showing {displayedResults.length} matching results
                   </span>
                 )}
               </div>
@@ -1477,6 +1489,41 @@ const Dashboard = () => {
                   </button>
                 </div>
 
+                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', marginRight: '0.2rem', display: 'flex', alignItems: 'center', gap: '0.25rem' }}>
+                    <Filter size={13} /> Data Source:
+                  </span>
+                  {[
+                    { id: 'all', label: 'All Sources', count: results.length },
+                    ...DATA_SOURCE_FILTERS.map(source => ({
+                      id: source.id,
+                      label: source.id,
+                      count: dataSourceCounts[source.id],
+                      activeColor: source.activeColor,
+                      idleColor: source.idleColor,
+                      idleTextColor: source.idleTextColor
+                    }))
+                  ].map(source => (
+                    <button
+                      key={source.id}
+                      type="button"
+                      onClick={() => setDataSourceFilter(source.id)}
+                      style={{
+                        padding: '0.3rem 0.7rem',
+                        borderRadius: '1rem',
+                        fontSize: '0.78rem',
+                        fontWeight: 700,
+                        border: 'none',
+                        cursor: 'pointer',
+                        background: dataSourceFilter === source.id ? (source.activeColor || '#0f172a') : (source.idleColor || '#e2e8f0'),
+                        color: dataSourceFilter === source.id ? '#ffffff' : (source.idleTextColor || '#475569')
+                      }}
+                    >
+                      {source.label} ({source.count})
+                    </button>
+                  ))}
+                </div>
+
                 <div style={{ position: 'relative', minWidth: '200px' }}>
                   <Search size={14} style={{ position: 'absolute', left: '0.75rem', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
                   <input
@@ -1530,9 +1577,9 @@ const Dashboard = () => {
                   {displayedResults.length === 0 ? (
                     <tr>
                       <td colSpan={(isLeadResults ? leadDisplayColumns.length + 1 : Object.keys(results[0]).length)} style={{ padding: '2.5rem', textAlign: 'center', color: '#94a3b8', fontSize: '0.9rem' }}>
-                        No results match the selected score filter or search query.
+                        No results match the selected filters or search query.
                         <button
-                          onClick={() => { setScoreFilter('all'); setTableSearch(''); }}
+                          onClick={() => { setScoreFilter('all'); setDataSourceFilter('all'); setTableSearch(''); }}
                           style={{ marginLeft: '0.75rem', color: '#0066FF', background: 'transparent', border: 'none', fontWeight: 'bold', cursor: 'pointer' }}
                         >
                           Clear Filter
@@ -1567,8 +1614,7 @@ const Dashboard = () => {
                               <StarRating rating={row[col]} />
                             ) : col === 'Contact Number' ? (
                               <span style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#10b981', fontWeight: 500 }}>
-                                <Phone size={14} />
-                                {row[col] || 'N/A'}
+                                {formatSriLankanPhoneNumber(row[col]) || 'N/A'}
                               </span>
                             ) : col === 'Lead Score' ? (
                               <span style={{

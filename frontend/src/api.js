@@ -58,7 +58,7 @@ export const searchKnowledgeBaseVectors = async (queryText, nResults = 5) => {
 export const fetchProductRecommendations = async (promptText) => {
   const response = await axios.post(BACKEND_ENDPOINTS.recommendations, {
     prompt: promptText
-  }, { timeout: 240000 });
+  }, { timeout: 330000 });
   return response.data;
 };
 
@@ -68,7 +68,7 @@ export const fetchProductRecommendations = async (promptText) => {
 export const fetchMeetingPreparation = async (promptText) => {
   const response = await axios.post(BACKEND_ENDPOINTS.meetingPrep, {
     prompt: promptText
-  }, { timeout: 240000 });
+  }, { timeout: 330000 });
   return response.data;
 };
 
@@ -78,7 +78,7 @@ export const fetchMeetingPreparation = async (promptText) => {
 export const fetchLeadDiscovery = async (promptText) => {
   const response = await axios.post(BACKEND_ENDPOINTS.leadDiscovery, {
     prompt: promptText
-  }, { timeout: 240000 });
+  }, { timeout: 330000 });
   return response.data;
 };
 
@@ -88,7 +88,7 @@ export const fetchLeadDiscovery = async (promptText) => {
 export const fetchCustomerResearch = async (promptText) => {
   const response = await axios.post(BACKEND_ENDPOINTS.customerResearch, {
     prompt: promptText
-  }, { timeout: 240000 });
+  }, { timeout: 330000 });
   return response.data;
 };
 

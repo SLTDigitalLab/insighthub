@@ -30,6 +30,7 @@ import {
   deleteSearchHistoryItem,
   clearAllSearchHistory
 } from '../api';
+import { formatSriLankanPhoneNumber } from '../utils/sriLankanPhoneNumbers';
 import ConfirmModal from '../components/ConfirmModal';
 
 const AGENT_ICONS = {
@@ -188,7 +189,7 @@ const SearchHistory = () => {
         'Industry': row['Industry'] || row['Category'] || 'N/A',
         'Size': row['Size'] || 'N/A',
         'Location': row['Location'] || 'N/A',
-        'Contact Number': row['Contact Number'] || 'N/A',
+        'Contact Number': formatSriLankanPhoneNumber(row['Contact Number']) || 'N/A',
         'Customer Rating': row['Customer Rating'] || 'N/A',
         'Lead Score': row['Lead Score'] || 'N/A',
         'Website': row['Website'] || 'N/A',
@@ -222,7 +223,7 @@ const SearchHistory = () => {
         idx + 1,
         row['Company Name'] || row['Product'] || row['Section'] || 'N/A',
         row['Location'] || 'N/A',
-        row['Contact Number'] || 'N/A',
+        formatSriLankanPhoneNumber(row['Contact Number']) || 'N/A',
         row['Customer Rating'] || 'N/A',
         row['Lead Score'] || 'N/A',
         (row['Reason'] || row['Why Recommended'] || row['Details'] || '').slice(0, 100) + '...'
@@ -870,8 +871,8 @@ const SearchHistory = () => {
                                     </td>
                                     <td style={{ padding: '0.75rem 1rem', color: '#0f172a', fontWeight: 600 }}>
                                       {row['Contact Number'] && row['Contact Number'] !== 'N/A' ? (
-                                        <a href={`tel:${row['Contact Number']}`} style={{ color: '#0066FF', textDecoration: 'none' }}>
-                                          {row['Contact Number']}
+                                        <a href={`tel:${formatSriLankanPhoneNumber(row['Contact Number']).replace(/\s/g, '')}`} style={{ color: '#0066FF', textDecoration: 'none' }}>
+                                          {formatSriLankanPhoneNumber(row['Contact Number'])}
                                         </a>
                                       ) : 'N/A'}
                                     </td>
