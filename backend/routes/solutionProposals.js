@@ -112,7 +112,7 @@ router.post('/export', guardProposal, async (req, res) => {
       const meta = await solutionDiagram.withDiagram(logoSvc.withLogo(saved && saved.fields && saved.fields[renderSvc.META_KEY], logo), diagram);
       if (logoSvc.hasKeys(meta)) body[renderSvc.META_KEY] = meta;
     }
-    // The document prints the reference of the proposal's current step: <base> for Original / Confirmed / Completed, <base>-Vn after a status change
+    // The document prints the reference of the proposal's current step: <base> for the Original, <base>-Vn from V1 on (Confirmed / Completed keep the last Vn)
     const steps = saved ? docs.buildSteps(saved.statusHistory) : [];
     const printRef = ref ? docs.stepRef(ref, steps[steps.length - 1]) : ref;
     const printFields = body && typeof body === 'object' && !Array.isArray(body) && ref && printRef !== ref ? docs.fieldsWithRef(body, docs.refTagKeysOf(body, ref), ref, printRef) : body;

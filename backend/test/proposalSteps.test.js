@@ -66,7 +66,14 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[2]), 'SLTM-SME-WPE-48213-V2');
     assert.strictEqual(docs.stepRef('SLTM-', steps[2]), 'SLTM-V2');
     assert.strictEqual(docs.stepRef('SLTM-SME-WPE-', steps[2]), 'SLTM-SME-WPE-V2');
-    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[3]), 'SLTM-SME-WPE-48213');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[3]), 'SLTM-SME-WPE-48213-V2', 'Confirmed keeps the last V number (Phase 2 v3)');
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[4]), 'SLTM-SME-WPE-48213-V2', 'Completed keeps the last V number');
+    // straight from the Original: Confirmed / Completed print the base
+    const direct = docs.buildSteps([ev(1, 'Draft', 1), ev(2, 'Sent', 1), ev(3, 'Confirmed', 1), ev(4, 'Completed', 1)]);
+    assert.deepStrictEqual(direct.map(s => docs.stepRef('SLTM-SME-WPE-48213', s)), ['SLTM-SME-WPE-48213', 'SLTM-SME-WPE-48213', 'SLTM-SME-WPE-48213']);
+    // Rejected after V1 keeps the base
+    const rejected = docs.buildSteps([ev(1, 'Draft', 1), ev(2, 'Sent', 1), ev(3, 'Revised', 2), ev(4, 'Rejected', 2)]);
+    assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', rejected[2]), 'SLTM-SME-WPE-48213');
     assert.strictEqual(docs.stepRef('SLTM-SME-WPE-48213', steps[0]), 'SLTM-SME-WPE-48213');
     // Sent → Confirmed → Completed: a new box each; Sent → Revised: V1
     assert.deepStrictEqual(docs.buildSteps([ev(1, 'Draft', 1), ev(2, 'Sent', 1), ev(3, 'Revised', 2)]).map(s => s.label), ['Original', 'V1']);
@@ -163,15 +170,15 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.deepStrictEqual(steps.map(s => [s.label, s.event.status]), [['Original', 'Sent'], ['V1', 'Revised & Sent'], ['V2', 'Revised & Sent']]);
     assert.strictEqual(nameOf(await download(p.id, 'docx')), `${REF}-V2.docx`);
   });
-  await ok('Confirmed: a new box with no label, base ref, the content of V2; save / regenerate are 409', async () => {
+  await ok('Confirmed: a new box with no label, the V2 ref (Phase 2 v3), the content of V2; save / regenerate are 409', async () => {
     assert.strictEqual((await setStatus(p.id, 'Confirmed')).status, 200);
     const h = await history(p.id);
     assert.strictEqual(docs.buildSteps(h).length, 4);
     assert.strictEqual(docs.buildSteps(h).pop().label, '');
     const r = await download(p.id, 'docx');
-    assert.strictEqual(nameOf(r), `${REF}.docx`);
+    assert.strictEqual(nameOf(r), `${REF}-V2.docx`);
     const text = wordText(Buffer.from(r.data));
-    assert.ok(text.includes(`Reference: ${REF}   Date`) && text.includes('Customer: Edited Customer'), text.slice(0, 200));
+    assert.ok(text.includes(`Reference: ${REF}-V2   Date`) && text.includes('Customer: Edited Customer'), text.slice(0, 200));
     const cur = (await call('get', `/solution/${p.id}`)).data.proposal;
     assert.strictEqual((await edit(p.id, { ...cur.fields, customer_name: 'Nope' })).status, 409);
     assert.strictEqual((await call('post', `/solution/${p.id}/regenerate`, { user: { name: 'x' } })).status, 409);
@@ -195,7 +202,7 @@ const wordText = buf => new PizZip(buf).file('word/document.xml').asText().repla
     assert.strictEqual((await upload('creditApproval')).status, 400, 'a Confirmed document is not accepted on the Completed step');
     assert.strictEqual(docs.buildSteps(await history(p.id)).length, 5, 'uploading adds no step');
     const r = await download(p.id, 'pdf');
-    assert.strictEqual(r.status, 200); assert.strictEqual(nameOf(r), `${REF}.pdf`);
+    assert.strictEqual(r.status, 200); assert.strictEqual(nameOf(r), `${REF}-V2.pdf`);
   });
   await ok('clicking Original downloads the base-ref document with the original content; each step is cached', async () => {
     const r = await download(p.id, 'docx', originalId); // any event of the Original box (Draft or Sent) opens it

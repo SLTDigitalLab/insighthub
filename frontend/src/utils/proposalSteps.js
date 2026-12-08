@@ -3,8 +3,8 @@
 //  - Draft → Sent (and an edit while Draft): same box (the first, "Original"); Rejected straight from Draft ends in it too
 //  - Sent / Revised & Sent → Revised: new box V1, V2, V3...; Revised → Revised & Sent: same box
 //  - Confirmed, Completed and Rejected (except from Draft): always a new box, no V label
-//  - a box shows its LAST event; the document reference of a box: Original and Confirmed / Completed / Rejected = the base reference,
-//    Vn = <base>-Vn ("SLTM-V2" when the base ends with "-")
+//  - a box shows its LAST event; the document reference of a box: Original and Rejected = the base reference,
+//    Vn = <base>-Vn ("SLTM-V2" when the base ends with "-"); Confirmed / Completed = the reference of the last Vn before them (base if none)
 
 export const STATUS_ORDER = ['Draft', 'Sent', 'Revised', 'Revised & Sent', 'Confirmed', 'Completed', 'Rejected'];
 // Confirmed / Completed / Rejected: no V label, and (Confirmed apart, which still moves on to Completed) the end of the flow
@@ -40,6 +40,10 @@ function joinsBox(last, status) {
   return false; // Confirmed, Completed
 }
 
+// Confirmed / Completed carry the number of the last V step before them (Phase 2 v3), so they print <base>-Vn like that step
+// (0 = the base when they come straight from the Original). Rejected keeps the base.
+const carriedNumber = (status, lastNumber) => (status === 'Confirmed' || status === 'Completed' ? lastNumber : 0);
+
 // [{ event, events, label, number, finalStep, contentVersion, contentLabel }]
 //   event / events: the box's last event (what it shows) / all its events
 //   contentVersion: the content version the step shows (Confirmed / Completed / Rejected: the last numbered step's)
@@ -56,7 +60,7 @@ export function buildSteps(history) {
     const event = events[events.length - 1];
     const finalStep = isFinalStatus(event.status);
     if (i > 0 && !finalStep) n += 1;
-    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, contentVersion: event.versionNumber, contentLabel: null };
+    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 ? 0 : (finalStep ? carriedNumber(event.status, n) : n), finalStep, contentVersion: event.versionNumber, contentLabel: null };
   });
   steps.forEach((s, i) => {
     if (!s.finalStep) return;

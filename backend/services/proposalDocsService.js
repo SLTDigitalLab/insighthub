@@ -175,6 +175,10 @@ function joinsBox(last, status) {
   return false; // Confirmed, Completed
 }
 
+// Confirmed / Completed carry the number of the last V step before them (Phase 2 v3), so they print <base>-Vn like that step
+// (0 = the base when they come straight from the Original). Rejected keeps the base.
+const carriedNumber = (status, lastNumber) => (status === 'Confirmed' || status === 'Completed' ? lastNumber : 0);
+
 // [{ event, events, label, number, finalStep, versionNumber }] for a history; label is '' for Confirmed / Completed / Rejected boxes.
 function buildSteps(history) {
   const sorted = sortHistory(history);
@@ -189,7 +193,7 @@ function buildSteps(history) {
     const event = events[events.length - 1];
     const finalStep = isFinalStatus(event.status);
     if (i > 0 && !finalStep) n += 1;
-    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 || finalStep ? 0 : n, finalStep, versionNumber: event.versionNumber };
+    return { event, events, label: i === 0 ? 'Original' : (finalStep ? '' : `V${n}`), number: i === 0 ? 0 : (finalStep ? carriedNumber(event.status, n) : n), finalStep, versionNumber: event.versionNumber };
   });
   // content: a numbered step uses its own content version; Confirmed / Completed the last numbered step's before them
   steps.forEach((s, i) => {
@@ -202,7 +206,8 @@ function buildSteps(history) {
 // The proposal's base reference: generated once (Original), never changed
 const baseRefOf = p => String((p && (p.refNo || (p.fields && p.fields.refNo))) || '').trim();
 
-// Document reference of one step: Original and Confirmed / Completed print the base; Vn prints <base>-Vn ("SLTM-V2" when the base ends with "-")
+// Document reference of one step: Original and Rejected print the base; Vn, and a Confirmed / Completed after Vn, print <base>-Vn
+// ("SLTM-V2" when the base ends with "-")
 function stepRef(base, step) {
   const b = String(base || '').trim();
   if (!b || !step || !step.number) return b;
