@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Search, LogOut, Users, Briefcase, FileText, Package, Download, Loader2, AlertCircle, ChevronRight, Mail, Star, ExternalLink, CheckCircle, UploadCloud, X, Database, Trash2, Sparkles, Compass, Filter, ShieldCheck, History, ClipboardList, Menu } from 'lucide-react';
+import { Search, LogOut, Users, Briefcase, FileText, Package, Download, Loader2, AlertCircle, ChevronRight, Mail, Star, ExternalLink, CheckCircle, UploadCloud, X, Database, Trash2, Sparkles, Compass, Filter, ShieldCheck, History, ClipboardList, Menu, Target } from 'lucide-react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
@@ -15,6 +15,9 @@ import {
   fetchMeetingPreparation,
   fetchLeadDiscovery,
   fetchFindNewBusinesses,
+  searchTargetLeadProducts,
+  startTargetLeadSearch,
+  fetchTargetLeadSearchStatus,
   fetchCustomerResearch,
   fetchHelpImproveService,
   fetchAllSearchResults,
@@ -84,6 +87,14 @@ const agents = [
     desc: 'Search a business, pick SLT-Mobitel products and download a ready-to-send customer proposal.',
     placeholder: '',
     color: '#0284c7'
+  },
+  {
+    id: 'targetLeadSearch',
+    name: 'Target lead search',
+    icon: Target,
+    desc: 'Select a product from the knowledge base or upload its product knowledge, then discover and qualify potential customers.',
+    placeholder: 'Search for a specific SLT-Mobitel product',
+    color: '#0f766e'
   }
 ];
 
@@ -380,6 +391,10 @@ const Dashboard = () => {
   const [error, setError] = useState(null);
   const [emailSending, setEmailSending] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [targetLeadProducts, setTargetLeadProducts] = useState([]);
+  const [selectedTargetLeadProduct, setSelectedTargetLeadProduct] = useState(null);
+  const [targetProductUploading, setTargetProductUploading] = useState(false);
+  const [targetProductUploadProgress, setTargetProductUploadProgress] = useState(0);
 
   const [showKBModal, setShowKBModal] = useState(false);
   const [kbDocuments, setKbDocuments] = useState([]);
@@ -562,9 +577,137 @@ const Dashboard = () => {
     navigate('/login');
   };
 
+  const handleTargetProductUpload = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setTargetLeadProducts([]);
+    setSelectedTargetLeadProduct(null);
+    setTargetProductUploading(true);
+    setTargetProductUploadProgress(0);
+    setError(null);
+    try {
+      await uploadKnowledgeBaseDocument(file, setTargetProductUploadProgress);
+      showToast(`Uploaded "${file.name}" to the product knowledge base.`, 'success');
+
+      if (prompt.trim()) {
+        setLoading(true);
+        const responseData = await searchTargetLeadProducts(prompt.trim());
+        if (responseData?.success === false) {
+          throw new Error(responseData.error || 'Product search failed after the upload.');
+        }
+        const products = Array.isArray(responseData?.products) ? responseData.products : [];
+        setTargetLeadProducts(products);
+        if (products.length === 0) {
+          setError(`No product entry matched "${prompt.trim()}". Check that the uploaded file contains a PRODUCT NAME heading, or try a different product search.`);
+        }
+      }
+    } catch (err) {
+      console.error('[Target Lead Product Upload Error]', err);
+      const message = err.response?.data?.error || err.message || 'Product knowledge upload failed.';
+      setError(message);
+      showToast(message, 'error');
+    } finally {
+      setTargetProductUploading(false);
+      setLoading(false);
+    }
+  };
+
+  const handleTargetLeadProductSelect = async (product) => {
+    if (!product?.productId || !product?.name) {
+      setError('The selected product is missing its product ID or name. Search for it again.');
+      return;
+    }
+
+    setSelectedTargetLeadProduct(product);
+    setLoading(true);
+    setResults(null);
+    setError(null);
+    setScoreFilter('all');
+    setDataSourceFilter('all');
+    setTableSearch('');
+
+    let jobStarted = false;
+    let workflowFailed = false;
+    let jobUnavailable = false;
+    try {
+      const startedJob = await startTargetLeadSearch({
+        productId: product.productId,
+        productName: product.name
+      });
+      if (startedJob?.success === false || !startedJob?.jobId) {
+        throw new Error(startedJob?.error || 'Target lead search could not be started.');
+      }
+      jobStarted = true;
+
+      const deadline = Date.now() + 30 * 60 * 1000;
+      let responseData = null;
+      while (Date.now() < deadline) {
+        let statusData;
+        try {
+          statusData = await fetchTargetLeadSearchStatus(startedJob.jobId);
+        } catch (pollError) {
+          const status = pollError.response?.status;
+          if ([400, 401, 403, 404, 410].includes(status)) {
+            jobUnavailable = true;
+            throw pollError;
+          }
+          console.warn('[Target Lead Status Poll Warning]', pollError.message);
+          await new Promise(resolve => setTimeout(resolve, 5000));
+          continue;
+        }
+        if (statusData.status === 'completed') {
+          responseData = statusData;
+          break;
+        }
+        if (statusData.status === 'failed' || statusData.success === false) {
+          workflowFailed = true;
+          throw new Error(statusData.error || 'Target lead search failed.');
+        }
+        await new Promise(resolve => setTimeout(resolve, 5000));
+      }
+      if (!responseData) {
+        throw new Error('The target lead search is still running after 30 minutes. Check the n8n execution before retrying.');
+      }
+      if (!Array.isArray(responseData.results)) {
+        workflowFailed = true;
+        throw new Error('Target lead search returned an invalid results list.');
+      }
+
+      const finalItems = normalizeLeadContactNumbers(responseData.results);
+      setResults(finalItems);
+      if (finalItems.length > 0) {
+        saveSearchHistory({
+          userEmail: userEmail || 'guest',
+          agentId: activeAgent.id,
+          agentName: activeAgent.name,
+          prompt: product.name,
+          results: finalItems
+        }).catch(err => console.warn('[Auto-Save History Warning]', err.message));
+      }
+    } catch (err) {
+      console.error('[Target Lead Search Error]', err);
+      const rawError = err.response?.data?.error || err.response?.data?.message || err.message || '';
+      if (!jobStarted) {
+        setError('The target lead search was not acknowledged. Confirm the latest backend and n8n workflow are deployed. Check the n8n execution before retrying in case the job started; accepted searches usually take 10–15 minutes.');
+      } else if (jobUnavailable) {
+        setError('The search was accepted, but its job status is no longer available. Check the n8n execution before retrying.');
+      } else if (/30 minutes/i.test(rawError)) {
+        setError('The search is still running after 30 minutes. Check the n8n execution before retrying.');
+      } else if (workflowFailed) {
+        setError(formatUserFriendlyError(rawError, product.name));
+      } else {
+        setError(`The search was accepted and is still processing. Results usually take 10–15 minutes; keep this page open while it checks for completion.`);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleSearch = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!prompt) return;
+    if (!prompt.trim()) return;
 
     setLoading(true);
     setResults(null);
@@ -578,7 +721,20 @@ const Dashboard = () => {
 
       let responseData = null;
 
-      if (activeAgent.id === 'lead') {
+      if (activeAgent.id === 'targetLeadSearch') {
+        setSelectedTargetLeadProduct(null);
+        setTargetLeadProducts([]);
+        responseData = await searchTargetLeadProducts(prompt.trim());
+        if (responseData?.success === false) {
+          throw new Error(responseData.error || 'Product search failed.');
+        }
+        const products = Array.isArray(responseData?.products) ? responseData.products : [];
+        setTargetLeadProducts(products);
+        if (products.length === 0) {
+          setError(`No products matched "${prompt.trim()}". Upload a product knowledge file or try another search.`);
+        }
+        return;
+      } else if (activeAgent.id === 'lead') {
         responseData = await fetchLeadDiscovery(prompt);
       } else if (activeAgent.id === 'newBusinesses') {
         responseData = await fetchFindNewBusinesses(prompt);
@@ -752,7 +908,7 @@ const Dashboard = () => {
 
   const highCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && (String(r['Lead Score']).includes('Hot') || String(r['Lead Score']).includes('High'))).length : 0;
   const medCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && String(r['Lead Score']).includes('Medium')).length : 0;
-  const lowCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && String(r['Lead Score']).includes('Low')).length : 0;
+  const lowCount = isLeadResults ? (results || []).filter(r => r['Lead Score'] && (String(r['Lead Score']).includes('Low') || String(r['Lead Score']).includes('Weak'))).length : 0;
   const dataSourceCounts = isLeadResults
     ? Object.fromEntries(DATA_SOURCE_FILTERS.map(source => [
       source.id,
@@ -763,7 +919,7 @@ const Dashboard = () => {
   const displayedResults = isLeadResults ? (results || []).filter(row => {
     if (scoreFilter === 'High' && !(row['Lead Score'] && (String(row['Lead Score']).includes('Hot') || String(row['Lead Score']).includes('High')))) return false;
     if (scoreFilter === 'Medium' && !(row['Lead Score'] && String(row['Lead Score']).includes('Medium'))) return false;
-    if (scoreFilter === 'Low' && !(row['Lead Score'] && String(row['Lead Score']).includes('Low'))) return false;
+    if (scoreFilter === 'Low' && !(row['Lead Score'] && (String(row['Lead Score']).includes('Low') || String(row['Lead Score']).includes('Weak')))) return false;
     if (!rowHasDataSource(row, dataSourceFilter)) return false;
 
     if (tableSearch.trim()) {
@@ -779,7 +935,9 @@ const Dashboard = () => {
 
   const leadDisplayColumns = (isLeadResults && results[0] && (results[0]['Registration Details'] || results[0]['Recommended Mobitel Products']))
     ? ['Company Name', 'Registration Details', 'Industry', 'Location', 'Contact Number', 'Recommended Mobitel Products', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
-    : (isLeadResults && results[0])
+    : (isLeadResults && activeAgent.id === 'targetLeadSearch')
+      ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Score', 'Lead Category', 'Data Source', 'Website', 'Email', 'LinkedIn URL', 'Reason', 'Matched Target Segment', 'Selected Product', 'Qualification Status'].filter(col => results[0][col] !== undefined)
+      : (isLeadResults && results[0])
       ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
       : ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'];
 
@@ -960,6 +1118,8 @@ const Dashboard = () => {
                   setScoreFilter('all');
                   setDataSourceFilter('all');
                   setTableSearch('');
+                  setTargetLeadProducts([]);
+                  setSelectedTargetLeadProduct(null);
                 }}
                 style={{
                   display: 'flex',
@@ -1246,7 +1406,7 @@ const Dashboard = () => {
           </div>
           <button
             type="submit"
-            disabled={loading || !prompt}
+            disabled={loading || targetProductUploading || !prompt.trim()}
             className="btn-brand-gradient"
             style={{
               height: '52px',
@@ -1255,9 +1415,92 @@ const Dashboard = () => {
               whiteSpace: 'nowrap'
             }}
           >
-            {loading ? <><Loader2 size={18} className="spin" /> Processing...</> : <><Search size={18} /> Search</>}
+            {loading ? <><Loader2 size={18} className="spin" /> Processing...</> : <><Search size={18} /> {activeAgent.id === 'targetLeadSearch' ? 'Search products' : 'Search'}</>}
           </button>
         </form>
+
+        {activeAgent.id === 'targetLeadSearch' && (
+          <div className="animate-fade-in" style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: '0.9rem',
+            padding: '1rem 1.15rem',
+            marginBottom: '1.25rem',
+            boxShadow: '0 2px 12px rgba(15, 23, 42, 0.04)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+              <div>
+                <p style={{ color: '#0f172a', fontWeight: 700, margin: 0 }}>Product knowledge</p>
+                <p style={{ color: '#64748b', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>
+                  Search the current knowledge base, or upload one product document to add it first.
+                </p>
+              </div>
+              <label htmlFor="target-product-knowledge-upload" className="btn-brand-gradient" style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                padding: '0.55rem 0.9rem',
+                borderRadius: '0.6rem',
+                fontSize: '0.8rem',
+                cursor: targetProductUploading ? 'wait' : 'pointer',
+                opacity: targetProductUploading ? 0.65 : 1
+              }}>
+                {targetProductUploading ? <Loader2 size={15} className="spin" /> : <UploadCloud size={15} />}
+                {targetProductUploading ? `Uploading ${targetProductUploadProgress}%` : 'Upload product knowledge'}
+              </label>
+              <input
+                id="target-product-knowledge-upload"
+                type="file"
+                accept=".pdf,.txt,.doc,.docx,.xlsx,.xls,.csv,.tsv,.json,.md"
+                onChange={handleTargetProductUpload}
+                disabled={targetProductUploading || loading}
+                style={{ display: 'none' }}
+              />
+            </div>
+            <p style={{ color: '#64748b', fontSize: '0.73rem', margin: '0.55rem 0 0' }}>
+              For uploaded files, include a <code>PRODUCT NAME:</code> heading so the workflow can identify the product.
+            </p>
+
+            {targetLeadProducts.length > 0 && !selectedTargetLeadProduct && (
+              <div style={{ marginTop: '1rem', borderTop: '1px solid #e2e8f0', paddingTop: '0.9rem' }}>
+                <p style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.9rem', margin: '0 0 0.65rem' }}>
+                  Matching products ({targetLeadProducts.length}) — select one to find target leads
+                </p>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.65rem' }}>
+                  {targetLeadProducts.map(product => (
+                    <div key={product.productId || product.name} style={{
+                      border: '1px solid #dbeafe',
+                      background: '#f8fbff',
+                      borderRadius: '0.7rem',
+                      padding: '0.8rem'
+                    }}>
+                      <p style={{ color: '#0f172a', fontWeight: 700, margin: 0 }}>{product.name}</p>
+                      {product.description && (
+                        <p style={{ color: '#475569', fontSize: '0.78rem', lineHeight: 1.45, margin: '0.35rem 0' }}>
+                          {product.description}
+                        </p>
+                      )}
+                      {product.sourceDocuments?.length > 0 && (
+                        <p style={{ color: '#64748b', fontSize: '0.72rem', margin: '0.35rem 0' }}>
+                          Source: {product.sourceDocuments.join(', ')}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleTargetLeadProductSelect(product)}
+                        disabled={loading || targetProductUploading}
+                        className="btn-brand-gradient"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.45rem 0.7rem', borderRadius: '0.55rem', fontSize: '0.78rem', marginTop: '0.35rem' }}
+                      >
+                        <Target size={14} /> Find target leads
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {error && (
           <div className="animate-fade-in" style={{
@@ -1279,7 +1522,11 @@ const Dashboard = () => {
               </p>
             </div>
             <button
-              onClick={handleSearch}
+              onClick={() => (
+                activeAgent.id === 'targetLeadSearch' && selectedTargetLeadProduct
+                  ? handleTargetLeadProductSelect(selectedTargetLeadProduct)
+                  : handleSearch()
+              )}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
@@ -1307,8 +1554,14 @@ const Dashboard = () => {
           }}>
             <div className="spin" style={{ width: '48px', height: '48px', border: `3px solid var(--border-color)`, borderTop: `3px solid ${activeAgent.color}`, borderRadius: '50%' }}></div>
             <p style={{ color: 'var(--text-muted)', fontSize: '0.95rem', textAlign: 'center' }}>
-              ⚡ <strong>SLT-Mobitel B2B Agent</strong> is executing real-time web scraping & analysis...<br/>
-              <span style={{ fontSize: '0.8rem', opacity: 0.75 }}>Fetching real-time business data via Apify & SLT-Mobitel Knowledge Base (this may take 20–60s)...</span>
+              ⚡ <strong>SLT-Mobitel B2B Agent</strong> {activeAgent.id === 'targetLeadSearch' && selectedTargetLeadProduct ? 'is researching and qualifying potential customers...' : 'is executing real-time web scraping & analysis...'}<br/>
+              <span style={{ fontSize: '0.8rem', opacity: 0.75 }}>
+                {activeAgent.id === 'targetLeadSearch' && selectedTargetLeadProduct
+                  ? `The full search for ${selectedTargetLeadProduct.name} usually takes 10–15 minutes. Keep this page open; it will check for completed results automatically.`
+                  : activeAgent.id === 'targetLeadSearch'
+                    ? 'Searching product knowledge in the knowledge base...'
+                    : 'Fetching real-time business data via Apify & SLT-Mobitel Knowledge Base (this may take 20–60s)...'}
+              </span>
             </p>
           </div>
         )}
