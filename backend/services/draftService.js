@@ -26,14 +26,15 @@ function colomboDate(d = new Date()) {
   return `${parts.day} ${parts.month} ${parts.year}`.toUpperCase();
 }
 
-// Logged-in rep: what the browser sent wins, anything missing comes from the approved account, otherwise stays empty
+// Logged-in rep: what the browser sent wins, anything missing comes from the approved account, otherwise stays empty.
+// The designation is the fixed Primary Contact title (Phase 2 v3), never the account's own designation.
 function resolveRep(sent = {}) {
   const email = clean(sent.email);
   const found = email ? userService.getUserByEmail(email) : null;
   const account = found && found.status === 'approved' ? found : {};
   return {
     name: clean(sent.name) || clean(account.name),
-    designation: clean(sent.designation) || clean(account.designation),
+    designation: userService.PRIMARY_DESIGNATION,
     phone: clean(sent.phone) || clean(account.mobileNumber),
     email,
     division: clean(sent.division) || clean(account.department) || clean(account.rebmArea),

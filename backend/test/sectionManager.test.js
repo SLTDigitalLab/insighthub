@@ -27,7 +27,7 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
   await ok('automatic: the one Section Manager of the same section and sub-section', () => {
     const m = userService.managerOf(am);
     assert.strictEqual(m.user.id, cpn.id); assert.strictEqual(m.auto, true);
-    assert.deepStrictEqual(userService.managerContact(am), { name: 'Chandima Dharmadasa', designation: 'Section Manager', phone: '0714037578', email: 'chandima@slt.com.lk', division: 'SME - CPN' });
+    assert.deepStrictEqual(userService.managerContact(am), { name: 'Chandima Dharmadasa', designation: 'Regional Enterprise Business Manager', phone: '0714037578', email: 'chandima@slt.com.lk', division: 'SME - CPN' });
     assert.strictEqual(userService.managerOf(mob), null, 'no sub-section: no automatic manager');
     assert.deepStrictEqual(userService.managerContact(mob), { name: '', designation: '', phone: '', email: '', division: '' });
   });
@@ -58,6 +58,23 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     assert.ok(!r.missing.some(n => n.startsWith('rebm'))); assert.ok(!r.userSource.some(u => u.tag === 'rebmName'));
     const none = schemaSvc.validate(schema, raw, { cells: [] }, [], resolveRep({ email: 'mob@mobitel.lk' }));
     assert.strictEqual(none.values.rebmName, '', 'no manager: empty'); assert.ok(!none.missing.includes('rebmName'));
+  });
+
+  await ok('Phase 2 v3: fixed contact designations (Primary = Account Manager; Secondary = Regional Enterprise Business Manager in SME, Manager elsewhere)', () => {
+    assert.strictEqual(resolveRep({ email: 'am@slt.com.lk', designation: 'Administrator' }).designation, 'Account Manager', 'what the browser sends is ignored');
+    assert.strictEqual(resolveRep({ email: 'chandima@slt.com.lk' }).designation, 'Account Manager', 'a Section Manager generating prints Account Manager too');
+    assert.strictEqual(resolveRep({ email: 'unknown@slt.com.lk' }).designation, 'Account Manager');
+    assert.strictEqual(resolveRep({ email: 'am@slt.com.lk' }).manager.designation, 'Regional Enterprise Business Manager');
+    const gm = userService.inviteUser({ email: 'gov.sm@slt.com.lk', name: 'Gov Manager', section: 'Government', subSection: 'G1', designation: 'Section Manager' }).user;
+    const gov = userService.inviteUser({ email: 'gov.am@slt.com.lk', name: 'Gov Person', section: 'Government', subSection: 'G1' }).user;
+    assert.strictEqual(userService.managerOf(gov).user.id, gm.id);
+    assert.strictEqual(userService.managerContact(gov).designation, 'Manager');
+    assert.strictEqual(userService.managerContact(mob).designation, '', 'no manager: empty');
+    // the creator's section decides: an Enterprise Large user with an SME manager (chosen by an admin) prints "Manager"
+    const el = userService.inviteUser({ email: 'el.am@slt.com.lk', name: 'EL Person', section: 'Enterprise Large', subSection: 'WPC1' }).user;
+    userService.setManager(el.id, cpn.id);
+    assert.strictEqual(userService.managerContact(el).name, 'Chandima Dharmadasa');
+    assert.strictEqual(userService.managerContact(el).designation, 'Manager');
   });
 
   console.log(`\n${passed} passed`);

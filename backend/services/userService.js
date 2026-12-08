@@ -29,6 +29,12 @@ function migrateLegacySection(user) {
   return changed;
 }
 
+// Designations printed in a proposal's contact boxes (Phase 2 v3), whatever the account's own designation is:
+// Primary Contact = the logged-in user, always "Account Manager"; Secondary Contact = their Section Manager,
+// "Regional Enterprise Business Manager" in the SME section and "Manager" in every other section.
+const PRIMARY_DESIGNATION = 'Account Manager';
+const secondaryDesignation = section => (section === 'SME' || section === LEGACY_SME_SECTION ? 'Regional Enterprise Business Manager' : 'Manager');
+
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
@@ -202,12 +208,14 @@ class UserService {
     return user;
   }
 
-  // The manager's details as they print in the Secondary Contact box ('' for each when there is no manager)
+  // The manager's details as they print in the Secondary Contact box ('' for each when there is no manager).
+  // The designation is the fixed proposal title (Phase 2 v3), not the manager's account designation, and it follows the section of the
+  // proposal's creator (`user`), not the manager's: an Enterprise Large proposal prints "Manager" even when an admin chose an SME manager.
   managerContact(user) {
     const m = this.managerOf(user);
     const u = m ? m.user : {};
     const clean = v => String(v == null ? '' : v).trim();
-    return { name: clean(u.name), designation: clean(u.designation), phone: clean(u.mobileNumber), email: clean(u.email), division: clean(u.department) || clean(u.rebmArea) };
+    return { name: clean(u.name), designation: m ? secondaryDesignation(user.section) : '', phone: clean(u.mobileNumber), email: clean(u.email), division: clean(u.department) || clean(u.rebmArea) };
   }
 
   // ---- Who sees which generated proposals (Phase 2) ---------------------------------------------------------------------------
@@ -612,3 +620,5 @@ class UserService {
 }
 
 module.exports = new UserService();
+module.exports.PRIMARY_DESIGNATION = PRIMARY_DESIGNATION;
+module.exports.secondaryDesignation = secondaryDesignation;
