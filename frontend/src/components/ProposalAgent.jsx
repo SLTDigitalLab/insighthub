@@ -8,6 +8,7 @@ import { Search, Building2, MapPin, Star, Download, ChevronDown, ChevronRight, A
 import { saveProposalFields, downloadProposalStepFile } from '../api';
 import ViewOnlyBanner from './ViewOnlyBanner';
 import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
+import { saveBlob } from '../utils/saveBlob';
 // Same icon library the Dashboard already uses
 import ConfirmModal from './ConfirmModal';
 
@@ -34,18 +35,6 @@ async function exportFile(fields, format) {
   // Backend fills the template with these fields and returns a .docx or .pdf
   const match = (res.headers['content-disposition'] || '').match(/filename="?([^"]+)"?/);
   return { blob: res.data, fileName: match ? match[1] : `SLT_Proposal.${format}` };
-}
-
-function saveBlob(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  // Triggers the browser download
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 const MAX_DIAGRAM_BYTES = 10 * 1024 * 1024; // the server refuses larger diagram uploads too

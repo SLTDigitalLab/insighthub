@@ -15,6 +15,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import SolutionTemplatePanel from '../components/SolutionTemplatePanel';
 import ProductSolutionTemplatePanel from '../components/ProductSolutionTemplatePanel';
 import ProposalHubHeader from '../components/ProposalHubHeader';
+import { saveBlob } from '../utils/saveBlob';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
@@ -308,14 +309,7 @@ export default function ProposalHub() {
       showToast(`Generating ${format.toUpperCase()} export...`, 'info');
       // The Word / PDF of the CURRENT step (built from its content snapshot the first time if it is not stored yet)
       const { blob, fileName } = await downloadProposalStepFile(proposal.id, format, undefined, userEmail);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      saveBlob(blob, fileName);
       showToast(`${format.toUpperCase()} downloaded successfully!`);
     } catch (err) {
       console.error('Export error:', err);
