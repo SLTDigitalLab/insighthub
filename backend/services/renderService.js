@@ -7,6 +7,7 @@ const { tidyContents } = require('./contentsTidyService');
 const { PRODUCT_BY_ID } = require('./productCatalog');
 const { textToOoxml, blocksToOoxml, termsXml, diagramsXml, diagramParagraph } = require('./ooxml');
 const { splitItems, dedupe, termsRows, justifyTerms } = require('./termsService');
+const { alignSignatureColumns } = require('./signatureColumnsService');
 const { captureFormats } = require('./templateFormats');
 const { prepareClientLogo, applyClientLogo } = require('./logoService');
 const { resolveForRender: resolveDiagrams } = require('./diagramService');
@@ -123,6 +124,7 @@ async function fillTemplate(file, entry, rawFields) {
   const zip = new PizZip(file);
   applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
   justifyTerms(zip); // every paragraph of the terms and conditions section prints justified (termsService.js)
+  alignSignatureColumns(zip); // Customer, Name and NIC/Registration No of the signature block start in one column (signatureColumnsService.js)
   // sections the rep removed on the edit screen (fields.removedSections, e.g. ['about']) leave the document with their heading and page break
   const removed = Array.isArray(fields.removedSections) ? fields.removedSections : [];
   if (removed.length && zip.file('word/document.xml')) {

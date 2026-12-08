@@ -101,6 +101,23 @@ module.exports = {
     textAlign: 'both',
   },
 
+  // Signature block of the customer acknowledgements (services/signatureColumnsService.js, Phase 2 v3): the template lines a second
+  // column with typed spaces ("SLT Authorized Officer      Customer -"), which never line up. When a proposal is filled, in the
+  // section under the heading matching headingPattern, a gap of at least minSpaces spaces (with any tabs) between two words becomes
+  // one tab to a stop at columnTab (twips from the cell / margin edge), so Customer, Name and NIC/Registration No start in one column.
+  signature: {
+    headingPattern: 'customer\\s+acknowledgements?',
+    minSpaces: 4,
+    columnTab: 5600,
+  },
+
+  // Text under a heading bar in the Solution and Product + Solution proposals (services/barSectionIndentService.js, Phase 2 v3): the
+  // paragraphs of a section whose heading is a coloured one-cell table are indented to line up with the heading text.
+  //   cellMargin  the bar's cell padding (twips) when the template does not set one (Word's default table cell margin)
+  headingBars: {
+    cellMargin: 108,
+  },
+
   // Product diagrams uploaded by the rep (services/diagramService.js)
   //   maxUploadBytes   larger files are refused
   //   textWidthShare   an uploaded diagram is scaled to this share of the usable text width (aspect ratio kept) ...

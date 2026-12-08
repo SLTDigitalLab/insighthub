@@ -13,6 +13,8 @@ const { files } = require('../proposal/renderSettings');
 const structured = require('./structuredTextService');
 const { removeSectionByTag } = require('./sectionRemovalService');
 const { justifyTerms } = require('./termsService');
+const { alignSignatureColumns } = require('./signatureColumnsService');
+const { alignBarSectionText } = require('./barSectionIndentService');
 
 // Fills the stored PRODUCT + SOLUTION template with the (edited) values. Same idea as solutionRenderService: the data is built from the
 // template's own tags (text -> string, raw XML -> paragraphs, loop -> rows), so no tag name, heading or table layout is written here.
@@ -45,6 +47,7 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
     const zip = new PizZip(file);
     applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
     justifyTerms(zip); // every paragraph of the terms and conditions section prints justified (termsService.js)
+    alignSignatureColumns(zip); // Customer, Name and NIC/Registration No of the signature block start in one column (signatureColumnsService.js)
     const flat = flattenTags(tags);
     const main = zip.file('word/document.xml');
     if (main) {
@@ -69,6 +72,7 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
     const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => '', errorLogging: false });
     doc.render(data);
     await applyClientLogo(doc.getZip(), logoCtx);
+    alignBarSectionText(doc.getZip()); // the text of each heading-bar section lines up with its bar (barSectionIndentService.js)
     // one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers
     return tidyContents(doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' })).buffer;
   } catch (err) {
