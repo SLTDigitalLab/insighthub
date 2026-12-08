@@ -11,6 +11,7 @@ const solutionDiagram = require('./solutionDiagramService');
 const { docxToPdf } = require('./pdfService');
 const { GROUP_FLAG, buildSchema, flattenTags, applyReference } = require('./solutionSchemaService');
 const { files } = require('../proposal/renderSettings');
+const { justifyTerms } = require('./termsService');
 
 // Fills a stored SOLUTION template with the (edited) tag values. Generic: the data is built from the template's own tags
 // (text -> string, raw XML -> paragraphs, loop -> rows), so no tag name is written here. The product renderer is not involved.
@@ -112,6 +113,7 @@ function describe(err) {
 function open(file, tags, values) {
   const zip = new PizZip(file);
   applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
+  justifyTerms(zip); // every paragraph of the terms and conditions section prints justified (termsService.js)
   // flattened: a cell written {#_group}{x}{/_group}{^_group}{x}{/_group} fills x of its row, not of a nested _group loop
   const flat = flattenTags(tags);
   const main = zip.file('word/document.xml');

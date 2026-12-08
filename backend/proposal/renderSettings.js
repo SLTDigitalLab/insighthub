@@ -96,7 +96,8 @@ module.exports = {
     // the per-product loop ({#productTerms}): a heading style on its lines is removed when a template is uploaded (a heading would
     // become a contents entry), and the title line is kept on the same page as its terms
     keepTitleWithText: true,
-    // alignment of the terms text lines of that loop when a proposal is filled (Phase 2 v3: justified); the title line keeps the template's own
+    // alignment of every paragraph of the terms and conditions section (the heading matching headingPattern up to the next heading)
+    // when a proposal is filled, in all three proposal types (Phase 2 v3: justified); '' leaves the template's own alignment
     textAlign: 'both',
   },
 

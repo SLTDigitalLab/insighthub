@@ -55,14 +55,28 @@ const termsText = products => termsItems(products).join('\n');
 // (each line stays one bullet, even when the rep wrote more than one sentence in it)
 const textItems = text => dedupe(String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n').map(l => l.replace(BULLET_PREFIX, '').replace(/\s+/g, ' ').trim()).filter(Boolean));
 
-// ---- Alignment of the per-product terms loop ({#loop} title, text {/loop}) ------------------------------------------------------
-// The loop's paragraphs are the template author's own; the terms TEXT lines are set to terms.textAlign (justified) when a proposal is
-// filled, so templates already uploaded print justified terms without being uploaded again. With more than one line the first is the
-// title and keeps its alignment. Only word/document.xml is read; a template without the loop is unchanged.
+// ---- Alignment of the TERMS AND CONDITIONS section (Phase 2 v3: all terms text justified) -----------------------------------------
+// When a proposal is filled, every paragraph of the template's terms section is set to terms.textAlign (justified): from the heading
+// whose text matches terms.headingPattern up to the next heading of the same or a higher level. So templates already uploaded print
+// justified terms without being uploaded again. A short title line looks the same justified or left (only wrapped lines are stretched),
+// so titles need no special case. Centred / right-aligned paragraphs and headings are left alone. Only word/document.xml is changed;
+// a template without such a heading is unchanged.
 const PARA = /<w:p\b[^>]*>[\s\S]*?<\/w:p>/g;
 const textOf = p => (p.match(/<w:t(?:\s[^>]*)?>[^<]*<\/w:t>/g) || []).map(t => t.replace(/<[^>]+>/g, '')).join('');
+const HEADING_PATTERN = new RegExp(terms.headingPattern, 'i');
 // pPr children that come after w:jc in Word's fixed order
 const AFTER_JC = ['textDirection', 'textAlignment', 'textboxTightWrap', 'outlineLvl', 'divId', 'cnfStyle', 'rPr', 'sectPr', 'pPrChange'];
+
+// heading level of a paragraph (1 = Heading 1 / outline level 0), 0 when it is not a heading; contents (TOC) lines are not headings
+function headingLevel(para) {
+  const style = (para.match(/<w:pStyle w:val="([^"]+)"/) || [])[1] || '';
+  if (/^toc/i.test(style)) return 0;
+  const outline = para.match(/<w:outlineLvl w:val="(\d)"/);
+  if (outline && Number(outline[1]) < 9) return Number(outline[1]) + 1;
+  const named = style.match(/^(?:heading|berschrift|titre)\s*(\d)$/i);
+  if (named) return Number(named[1]);
+  return /^title$/i.test(style) ? 1 : 0;
+}
 
 function withJc(para, jc) {
   const jcXml = `<w:jc w:val="${jc}"/>`;
@@ -70,39 +84,48 @@ function withJc(para, jc) {
   const pPr = para.match(/<w:pPr>[\s\S]*?<\/w:pPr>|<w:pPr\/>/);
   if (!pPr || pPr.index !== open.length) return open + `<w:pPr>${jcXml}</w:pPr>` + para.slice(open.length);
   let p = pPr[0] === '<w:pPr/>' ? `<w:pPr>${jcXml}</w:pPr>` : null;
-  if (!p && /<w:jc\b[^>]*\/>/.test(pPr[0])) p = pPr[0].replace(/<w:jc\b[^>]*\/>/, jcXml);
+  // the paragraph mark's own w:rPr (and a section break) may hold no w:jc, so only a direct child jc is replaced
+  const own = pPr[0].replace(/<w:rPr>[\s\S]*?<\/w:rPr>|<w:sectPr\b[\s\S]*?<\/w:sectPr>/g, m => ' '.repeat(m.length));
+  const jcAt = own.search(/<w:jc\b[^>]*\/>/);
+  if (!p && jcAt !== -1) { const len = own.slice(jcAt).match(/^<w:jc\b[^>]*\/>/)[0].length; p = pPr[0].slice(0, jcAt) + jcXml + pPr[0].slice(jcAt + len); }
   if (!p) {
-    const at = AFTER_JC.map(n => pPr[0].search(new RegExp(`<w:${n}\\b`))).filter(i => i > 0);
+    const at = AFTER_JC.map(n => own.search(new RegExp(`<w:${n}\\b`))).filter(i => i > 0);
     const i = at.length ? Math.min(...at) : pPr[0].length - '</w:pPr>'.length;
     p = pPr[0].slice(0, i) + jcXml + pPr[0].slice(i);
   }
   return para.slice(0, pPr.index) + p + para.slice(pPr.index + pPr[0].length);
 }
 
-// xml of word/document.xml -> the same xml with the loop's text lines aligned (unchanged when the loop is not there)
-function alignTermsLoop(xml, loop, jc = terms.textAlign) {
-  if (!jc || !loop || !xml.includes(`{#${loop}}`)) return xml;
+// the alignment a paragraph has of its own (its pPr, not the paragraph mark's rPr), '' when none
+const ownJc = para => {
+  const pPr = (para.match(/<w:pPr>[\s\S]*?<\/w:pPr>/) || [''])[0].replace(/<w:rPr>[\s\S]*?<\/w:rPr>/g, '');
+  return (pPr.match(/<w:jc w:val="(\w+)"/) || [])[1] || '';
+};
+
+// xml of word/document.xml -> the same xml with the terms section's paragraphs aligned (unchanged when there is no terms heading)
+function alignTermsSection(xml, jc = terms.textAlign) {
+  if (!jc) return xml;
   const paras = [];
   let m;
   PARA.lastIndex = 0;
-  while ((m = PARA.exec(xml)) !== null) paras.push({ start: m.index, xml: m[0], text: textOf(m[0]).trim() });
-  const open = paras.findIndex(p => p.text === `{#${loop}}`);
-  const close = paras.findIndex((p, i) => i > open && p.text === `{/${loop}}`);
-  if (open === -1 || close === -1) return xml;
-  const lines = paras.slice(open + 1, close).filter(p => p.text);
-  const text = lines.length > 1 ? lines.slice(1) : lines;
+  while ((m = PARA.exec(xml)) !== null) paras.push({ start: m.index, xml: m[0], level: headingLevel(m[0]), text: textOf(m[0]).trim() });
+  const open = paras.findIndex(p => p.level && HEADING_PATTERN.test(p.text));
+  if (open === -1) return xml;
+  let close = paras.findIndex((p, i) => i > open && p.level && p.level <= paras[open].level);
+  if (close === -1) close = paras.length;
+  const body = paras.slice(open + 1, close).filter(p => p.text && !p.level && ['', 'left', 'start', 'both', 'distribute'].includes(ownJc(p.xml)) && ownJc(p.xml) !== jc);
   let out = xml;
-  text.slice().reverse().forEach(p => { out = out.slice(0, p.start) + withJc(p.xml, jc) + out.slice(p.start + p.xml.length); });
+  body.slice().reverse().forEach(p => { out = out.slice(0, p.start) + withJc(p.xml, jc) + out.slice(p.start + p.xml.length); });
   return out;
 }
 
-// zip = PizZip of a template about to be filled
-function justifyTermsLoop(zip, loop) {
+// zip = PizZip of a template about to be filled (Product, Solution and Product + Solution)
+function justifyTerms(zip) {
   const main = zip.file('word/document.xml');
   if (!main) return;
   const xml = main.asText();
-  const next = alignTermsLoop(xml, loop);
+  const next = alignTermsSection(xml);
   if (next !== xml) zip.file('word/document.xml', next);
 }
 
-module.exports = { splitItems, dedupe, termsItems, termsText, textItems, termsOf, termsRows, alignTermsLoop, justifyTermsLoop };
+module.exports = { splitItems, dedupe, termsItems, termsText, textItems, termsOf, termsRows, alignTermsSection, justifyTerms };

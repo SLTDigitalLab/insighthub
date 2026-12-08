@@ -6,7 +6,7 @@ const { applyPlaceholderColours } = require('./placeholderColourService');
 const { tidyContents } = require('./contentsTidyService');
 const { PRODUCT_BY_ID } = require('./productCatalog');
 const { textToOoxml, blocksToOoxml, termsXml, diagramsXml, diagramParagraph } = require('./ooxml');
-const { splitItems, dedupe, termsRows, justifyTermsLoop } = require('./termsService');
+const { splitItems, dedupe, termsRows, justifyTerms } = require('./termsService');
 const { captureFormats } = require('./templateFormats');
 const { prepareClientLogo, applyClientLogo } = require('./logoService');
 const { resolveForRender: resolveDiagrams } = require('./diagramService');
@@ -122,7 +122,7 @@ async function fillTemplate(file, entry, rawFields) {
   const fields = Array.isArray(rawFields[TERMS_LOOP]) ? rawFields : { ...rawFields, [TERMS_LOOP]: termsRows(productsOf(rawFields)) };
   const zip = new PizZip(file);
   applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
-  justifyTermsLoop(zip, TERMS_LOOP); // the product terms text prints justified (termsService.js)
+  justifyTerms(zip); // every paragraph of the terms and conditions section prints justified (termsService.js)
   // sections the rep removed on the edit screen (fields.removedSections, e.g. ['about']) leave the document with their heading and page break
   const removed = Array.isArray(fields.removedSections) ? fields.removedSections : [];
   if (removed.length && zip.file('word/document.xml')) {
