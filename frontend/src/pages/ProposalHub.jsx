@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import { downloadProposalStepFile } from '../api';
-import { currentStepOf, stepName, allRefsOf, currentStatusOf, rowActionOf } from '../utils/proposalSteps';
+import { currentStepOf, stepName, allRefsOf, currentStatusOf, rowActionOf, wordBlockedFor } from '../utils/proposalSteps';
 import ProposalAgent from '../components/ProposalAgent';
 import ProposalStatusPanel, { STATUS_OPTIONS } from '../components/ProposalStatusPanel';
 import ConfirmModal from '../components/ConfirmModal';
@@ -59,7 +59,8 @@ export default function ProposalHub() {
   const [selectedProposal, setSelectedProposal] = useState(null);
   const [exportingId, setExportingId] = useState(null);
   const [viewOnly, setViewOnly] = useState(false); // a Confirmed / Completed product proposal opened with View
-  const [expandedRef, setExpandedRef] = useState(searchParams.get('expand') || null); // refNo of the archive row whose version/status panel is open (one at a time)
+  const [agentKey, setAgentKey] = useState(0); // bumped to give the generator a brand-new, blank ProposalAgent
+  const [expandedRef, setExpandedRef] = useState(searchParams.get('expand') || null); // id of the archive row whose version/status panel is open (one at a time; refs like "SLTM-" are not unique)
 
   const showToast = (message, type = 'success') => {
     setToast({ message, type });
@@ -258,8 +259,21 @@ export default function ProposalHub() {
     setViewOnly(false);
     try {
       localStorage.removeItem('insightHub_activeProposalSession');
-      sessionStorage.removeItem('insightHub_activeProposalTabSession');
+      sessionStorage.removeItem('insightHub_activeProposalSession');
     } catch {}
+  };
+
+  // The "Generate Proposal" tab after a saved proposal was opened with Edit / View: start a blank proposal. The editor stays mounted
+  // (hidden) between tabs, so it is replaced through its key; otherwise it keeps the old proposal and the id of an earlier generated one.
+  // A new proposal that is still being made (nothing opened from the archive) is kept when the user only looked at the archive.
+  const goToGenerator = () => {
+    if (selectedProposal) {
+      try { sessionStorage.removeItem('insightHub_activeProposalSession'); } catch {} // before the new editor reads it
+      setSelectedProposal(null);
+      setViewOnly(false);
+      setAgentKey(k => k + 1);
+    }
+    handleTabChange('generator');
   };
 
   const handleDeleteProposal = (id, refNo) => {
@@ -328,7 +342,7 @@ export default function ProposalHub() {
     handleTabChange('generator');
   };
 
-  // View (Confirmed / Completed): the same screens as Edit, read-only (solution proposals have their own pages and read their status themselves)
+  // View (Sent, Revised & Sent, Confirmed, Completed, Rejected): the same screens as Edit, read-only (solution proposals have their own pages and read their status themselves)
   const handleViewProposal = item => {
     if (item.proposalType === 'solution' || item.proposalType === 'productSolution') return handleEditProposal(item);
     setSelectedProposal(item);
@@ -391,7 +405,7 @@ export default function ProposalHub() {
       )}
 
       {/* Top Header (shared with the Solution and Product + Solution pages) */}
-      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') setSelectedProposal(null); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
+      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
 
       {/* Main Content Area */}
       <main className="proposal-hub-main" style={{ flex: 1, padding: activeTab === 'generator' ? '20px 24px' : '32px 36px', maxWidth: activeTab === 'generator' ? '100%' : '1350px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
@@ -417,19 +431,11 @@ export default function ProposalHub() {
                       </div>
                     </div>
                   </div>
-                  <button
-                    onClick={handleStartFreshProposal}
-                    style={{
-                      padding: '6px 14px', background: '#ffffff', border: '1px solid #cbd5e1',
-                      borderRadius: 6, fontSize: '0.82rem', fontWeight: 700, cursor: 'pointer',
-                      color: '#0B2A6F', boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
-                    }}
-                  >
-                    Start Fresh Proposal
-                  </button>
+                  {/* a label only: starting a fresh proposal is the editor's own "Start Fresh Proposal" button, which asks first */}
                 </div>
               )}
               <ProposalAgent
+                key={agentKey}
                 user={proposalUser || { name: userName, email: userEmail, designation: '', phone: '', division: '' }}
                 initialProposal={selectedProposal}
                 onClearProposal={handleStartFreshProposal}
@@ -872,7 +878,7 @@ export default function ProposalHub() {
                         </td>
                         <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'center' }}>
-                            {/* Confirmed / Completed proposals are view-only: View takes the place of Edit */}
+                            {/* Only Draft / Revised proposals can be edited: for every other status View takes the place of Edit */}
                             <button
                               onClick={() => (rowActionOf(item) === 'View' ? handleViewProposal(item) : handleEditProposal(item))}
                               title={rowActionOf(item) === 'View' ? 'View (read-only)' : 'Open in Document Editor'}
@@ -883,9 +889,9 @@ export default function ProposalHub() {
                             
                             <button
                               onClick={() => handleExportSavedProposal(item, 'docx')}
-                              disabled={exportingId === `${item.id}-docx`}
-                              title="Download Word (.docx)"
-                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
+                              disabled={wordBlockedFor(currentStatusOf(item)) || exportingId === `${item.id}-docx`}
+                              title={wordBlockedFor(currentStatusOf(item)) ? 'Word download is not available for Confirmed / Completed proposals' : 'Download Word (.docx)'}
+                              style={{ padding: '5px 8px', borderRadius: 6, background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0', cursor: wordBlockedFor(currentStatusOf(item)) ? 'not-allowed' : 'pointer', opacity: wordBlockedFor(currentStatusOf(item)) ? 0.45 : 1, display: 'flex', alignItems: 'center', gap: 4, fontSize: '0.75rem', fontWeight: 700 }}
                             >
                               {exportingId === `${item.id}-docx` ? <RefreshCw size={12} className="spin" /> : <Download size={12} />} Word
                             </button>
@@ -910,23 +916,23 @@ export default function ProposalHub() {
                             )}
 
                             <button
-                              onClick={() => setExpandedRef(prev => (prev === (item.refNo || item.id) ? null : (item.refNo || item.id)))}
-                              aria-expanded={expandedRef === (item.refNo || item.id)}
+                              onClick={() => setExpandedRef(prev => (prev === item.id ? null : item.id))}
+                              aria-expanded={expandedRef === item.id}
                               aria-controls={`proposal-panel-${item.id}`}
-                              title={expandedRef === (item.refNo || item.id) ? 'Hide version history' : 'Show version history & status'}
-                              aria-label={expandedRef === (item.refNo || item.id) ? 'Hide version history' : 'Show version history and status'}
+                              title={expandedRef === item.id ? 'Hide version history' : 'Show version history & status'}
+                              aria-label={expandedRef === item.id ? 'Hide version history' : 'Show version history and status'}
                               style={{ padding: '5px 8px', borderRadius: 6, background: '#f8fafc', color: '#475569', border: '1px solid #cbd5e1', cursor: 'pointer', display: 'flex', alignItems: 'center' }}
                             >
-                              <ChevronDown size={13} style={{ transition: 'transform 0.2s ease', transform: expandedRef === (item.refNo || item.id) ? 'rotate(180deg)' : 'none' }} />
+                              <ChevronDown size={13} style={{ transition: 'transform 0.2s ease', transform: expandedRef === item.id ? 'rotate(180deg)' : 'none' }} />
                             </button>
                           </div>
                         </td>
                       </tr>
-                      {expandedRef === (item.refNo || item.id) && (
+                      {expandedRef === item.id && (
                         <tr id={`proposal-panel-${item.id}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
                           <td colSpan={7} style={{ padding: 0 }}>
                             <div style={{ width: 0, minWidth: '100%' }}>
-                              <ProposalStatusPanel key={item.refNo || item.id} proposal={item} userEmail={userEmail} onChanged={handleStatusChanged} onEdit={() => handleEditProposal(item)} showToast={showToast} />
+                              <ProposalStatusPanel key={item.id} proposal={item} userEmail={userEmail} onChanged={handleStatusChanged} onEdit={() => handleEditProposal(item)} showToast={showToast} />
                             </div>
                           </td>
                         </tr>

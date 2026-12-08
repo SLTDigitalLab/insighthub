@@ -17,5 +17,5 @@ export const fileRef = (refNo) => {
 // used in a file name; only a full reference is
 export const productSolutionFileRef = (refNo) => { const r = fileRef(refNo); return r && !/-SP$/.test(r) ? r : ''; };
 
-// proposalFileName([ref, customer, 'Solution'], 'docx') -> "SLTM-REBM-WPE-2026-0451_ACME_Ltd_Solution.docx"; empty parts are left out
+// proposalFileName([ref, customer, 'Solution'], 'docx') -> "SLTM-SME-WPE-2026-0451_ACME_Ltd_Solution.docx"; empty parts are left out
 export const proposalFileName = (parts, ext) => `${parts.map(clean).filter(Boolean).join('_') || 'Proposal'}.${ext}`;

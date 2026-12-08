@@ -5,6 +5,7 @@ export const LABEL_SETTINGS = {
   // lower-case word -> how it is written (abbreviations and short forms)
   words: {
     am: 'Account manager',
+    rebm: 'Section manager', // the template's rebm* tags hold the Secondary Contact (the user's Section Manager); REBM is now SME
     ack: 'Acknowledgement',
     qty: 'Quantity',
     vat: 'VAT',
@@ -14,8 +15,13 @@ export const LABEL_SETTINGS = {
   },
   // whole names that read better as the heading they print under in the document (the Product flow's shared block names)
   names: {
-    aboutXml: 'About you & how we can help you',
+    aboutXml: 'How we can help you',
     requirementsXml: 'Proposed solution',
+    investment: 'Product investment',
+  },
+  // a short line shown above a table on the edit screen
+  hints: {
+    investment: 'One row per selected product: type its prices here. The quotation Excel\'s items go in the investment rows (Solution BOQ) below.',
   },
   // a last word that only says how the template stores the value
   dropLastWord: ['xml'],

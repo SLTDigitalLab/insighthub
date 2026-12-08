@@ -12,7 +12,7 @@ export const SLT_SECTIONS = [
   'Enterprise Medium',
   'Government',
   'Carrier business',
-  'REBM'
+  'SME'
 ];
 
 export const MOBITEL_SECTIONS = [
@@ -26,12 +26,15 @@ export const ENTERPRISE_SECTIONS = [
   ...MOBITEL_SECTIONS
 ];
 
-export const REBM_SUB_SECTIONS = [
+export const SME_SUB_SECTIONS = [
   'CPN', 'CPS', 'EP', 'HQ', 'NCP', 'NP', 'NWPE', 'NWPW', 'SAB', 'SPE', 'SPW',
   'UVA', 'WPC1', 'WPC2', 'WPE', 'WPN', 'WPNE', 'WPS', 'WPSE', 'WPSW'
 ];
 
-export const REBM_AREAS = REBM_SUB_SECTIONS;
+export const SME_AREAS = SME_SUB_SECTIONS;
+
+// "SME - WPE (Account Manager)" / the older "REBM - WPE ..." (the SLT section was renamed from REBM to SME); not "Mobitel SME"
+const isSmeLabel = v => /^(REBM|SME) - /.test(String(v || ''));
 
 export const DESIGNATIONS = [
   'Account Manager',
@@ -70,7 +73,7 @@ const AdminPortal = () => {
   const [inviteCompany, setInviteCompany] = useState('SLT'); // 'SLT' | 'Mobitel'
   const [inviteSection, setInviteSection] = useState('Enterprise Large');
   const [inviteSubSection, setInviteSubSection] = useState('WPC1');
-  const [inviteOtherSub, setInviteOtherSub] = useState(''); // sub-section of a non-REBM section (free text, stored uppercase)
+  const [inviteOtherSub, setInviteOtherSub] = useState(''); // sub-section of a non-SME section (free text, stored uppercase)
   const [designationEdit, setDesignationEdit] = useState(null); // { user, designation, saving }
   const [profileEdit, setProfileEdit] = useState(null); // { user, section, subSection, saving } while the section editor is open
   const [inviteDesignation, setInviteDesignation] = useState('Account Manager');
@@ -219,7 +222,7 @@ const AdminPortal = () => {
       return;
     }
 
-    if (inviteSection !== 'REBM' && !/^[A-Za-z0-9]{1,20}$/.test(inviteOtherSub.trim())) {
+    if (inviteSection !== 'SME' && !/^[A-Za-z0-9]{1,20}$/.test(inviteOtherSub.trim())) {
       showToast('Please enter the sub-section (letters and digits only).', 'error');
       return;
     }
@@ -234,12 +237,12 @@ const AdminPortal = () => {
           name: inviteFullName.trim(),
           company: inviteCompany,
           section: inviteSection,
-          subSection: inviteCompany === 'SLT' && inviteSection === 'REBM' ? inviteSubSection : inviteOtherSub.trim().toUpperCase(),
+          subSection: inviteCompany === 'SLT' && inviteSection === 'SME' ? inviteSubSection : inviteOtherSub.trim().toUpperCase(),
           designation: inviteDesignation,
-          userType: inviteCompany === 'SLT' && inviteSection === 'REBM'
-            ? `REBM - ${inviteSubSection} (${inviteDesignation})`
+          userType: inviteCompany === 'SLT' && inviteSection === 'SME'
+            ? `SME - ${inviteSubSection} (${inviteDesignation})`
             : `${inviteSection} (${inviteDesignation})`,
-          rebmArea: inviteCompany === 'SLT' && inviteSection === 'REBM' ? inviteSubSection : '',
+          rebmArea: inviteCompany === 'SLT' && inviteSection === 'SME' ? inviteSubSection : '',
           serviceNumber: inviteServiceNumber.trim(),
           mobileNumber: inviteMobileNumber.trim(),
           role: inviteRole,
@@ -281,6 +284,26 @@ const AdminPortal = () => {
       setDesignationEdit(p => (p ? { ...p, saving: false } : p));
     }
   };
+
+  // Phase 2 #4: the Section Manager of an Account Manager (printed as the Secondary Contact of their proposals).
+  // value: a Section Manager's id, 'none', or '' = automatic (the Section Manager of the same section and sub-section)
+  const [managerSaving, setManagerSaving] = useState('');
+  const saveManager = async (user, managerId) => {
+    setManagerSaving(user.id);
+    try {
+      const currentAdmin = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
+      await axios.post('/api/admin/user-manager', { userId: user.id, managerId, requesterEmail: currentAdmin }, { headers: { 'x-user-email': currentAdmin } });
+      showToast('Section manager updated.', 'success');
+      fetchUsers(undefined, false);
+    } catch (err) {
+      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update the section manager.', 'error');
+    } finally {
+      setManagerSaving('');
+    }
+  };
+  const sectionManagers = users
+    .filter(u => u.status === 'approved' && ((u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType))))
+    .sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
 
   const saveProfile = async () => {
     const { user, section, subSection } = profileEdit;
@@ -441,9 +464,9 @@ const AdminPortal = () => {
       activeTab === 'declined' ? u.status === 'declined' : true;
 
     // Resolve Section & Designation for matching
-    const rawSection = u.section || (u.userType && u.userType.includes('REBM') ? 'REBM' : (u.department || ''));
-    const isRebm = rawSection === 'REBM' || rawSection.includes('REBM') || !!u.rebmArea;
-    const resolvedSection = isRebm ? 'REBM' : rawSection;
+    const rawSection = u.section || (u.userType && isSmeLabel(u.userType) ? 'SME' : (u.department || ''));
+    const isSme = rawSection === 'SME' || rawSection === 'REBM' || isSmeLabel(rawSection) || !!u.rebmArea;
+    const resolvedSection = isSme ? 'SME' : rawSection;
     const matchesSection = sectionFilter === 'all' || resolvedSection === sectionFilter;
 
     const rawSubSection = u.subSection || u.rebmArea || '';
@@ -753,7 +776,7 @@ const AdminPortal = () => {
                         </div>
                         {u.subSection && (
                           <div style={{ gridColumn: 'span 2' }}>
-                            <span style={{ color: '#94a3b8', display: 'block', fontSize: '0.7rem', fontWeight: 700 }}>REBM AREA</span>
+                            <span style={{ color: '#94a3b8', display: 'block', fontSize: '0.7rem', fontWeight: 700 }}>SME AREA</span>
                             <strong>{u.subSection}</strong>
                           </div>
                         )}
@@ -888,7 +911,7 @@ const AdminPortal = () => {
               value={sectionFilter}
               onChange={(e) => {
                 setSectionFilter(e.target.value);
-                if (e.target.value !== 'REBM') {
+                if (e.target.value !== 'SME') {
                   setSubSectionFilter('all');
                 }
               }}
@@ -910,8 +933,8 @@ const AdminPortal = () => {
               </optgroup>
             </select>
 
-            {/* REBM Sub-Section Filter */}
-            {(sectionFilter === 'all' || sectionFilter === 'REBM') && (
+            {/* SME Sub-Section Filter */}
+            {(sectionFilter === 'all' || sectionFilter === 'SME') && (
               <select
                 value={subSectionFilter}
                 onChange={(e) => setSubSectionFilter(e.target.value)}
@@ -920,8 +943,8 @@ const AdminPortal = () => {
                   border: '1px solid #cbd5e1', borderRadius: '0.6rem', outline: 'none', background: '#ffffff', color: '#334155'
                 }}
               >
-                <option value="all">All REBM Sub-Sections</option>
-                {REBM_SUB_SECTIONS.map(a => (
+                <option value="all">All SME Sub-Sections</option>
+                {SME_SUB_SECTIONS.map(a => (
                   <option key={a} value={a}>{a}</option>
                 ))}
               </select>
@@ -1046,11 +1069,11 @@ const AdminPortal = () => {
                 </select>
               </div>
 
-              {/* 3. REBM Sub-Section Dropdown (Only shown if SLT and Section is REBM) */}
-              {inviteCompany === 'SLT' && inviteSection === 'REBM' && (
+              {/* 3. SME Sub-Section Dropdown (Only shown if SLT and Section is SME) */}
+              {inviteCompany === 'SLT' && inviteSection === 'SME' && (
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.35rem' }}>
-                    REBM Sub-Section (19 Areas) *
+                    SME Sub-Section (19 Areas) *
                   </label>
                   <select
                     value={inviteSubSection}
@@ -1060,14 +1083,14 @@ const AdminPortal = () => {
                       border: '1px solid #cbd5e1', borderRadius: '0.65rem', outline: 'none', background: '#ffffff', color: '#0f172a'
                     }}
                   >
-                    {REBM_SUB_SECTIONS.map(area => (
+                    {SME_SUB_SECTIONS.map(area => (
                       <option key={area} value={area}>{area}</option>
                     ))}
                   </select>
                 </div>
               )}
 
-              {inviteSection !== 'REBM' && (
+              {inviteSection !== 'SME' && (
                 <div>
                   <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.35rem' }}>
                     Sub-Section *
@@ -1260,9 +1283,9 @@ const AdminPortal = () => {
                                        (u.userType && u.userType.toLowerCase().includes('section'));
                   const displayDesignation = isSectionMgr ? 'Section Manager' : 'Account Manager';
                   const isMobitel = u.company === 'Mobitel' || MOBITEL_SECTIONS.includes(u.section);
-                  const isRebm = u.section === 'REBM' || (u.userType && u.userType.includes('REBM')) || !!u.rebmArea;
-                  const displaySection = isRebm
-                    ? `REBM - ${u.subSection || u.rebmArea || ''}`
+                  const isSme = u.section === 'SME' || u.section === 'REBM' || (u.userType && isSmeLabel(u.userType)) || !!u.rebmArea;
+                  const displaySection = isSme
+                    ? `SME - ${u.subSection || u.rebmArea || ''}`
                     : (u.section || u.department || (isMobitel ? 'Mobitel SME' : 'Enterprise Large'));
 
                   return (
@@ -1308,13 +1331,13 @@ const AdminPortal = () => {
                           display: 'inline-flex', alignItems: 'center',
                           fontSize: '0.75rem', fontWeight: 700,
                           padding: '0.25rem 0.65rem', borderRadius: '0.4rem',
-                          background: isMobitel ? '#ecfdf5' : (isRebm ? '#f0fdf4' : '#eff6ff'),
-                          color: isMobitel ? '#059669' : (isRebm ? '#166534' : '#0066FF'),
-                          border: `1px solid ${isMobitel ? '#a7f3d0' : (isRebm ? '#bbf7d0' : '#bfdbfe')}`
+                          background: isMobitel ? '#ecfdf5' : (isSme ? '#f0fdf4' : '#eff6ff'),
+                          color: isMobitel ? '#059669' : (isSme ? '#166534' : '#0066FF'),
+                          border: `1px solid ${isMobitel ? '#a7f3d0' : (isSme ? '#bbf7d0' : '#bfdbfe')}`
                         }}>
                           {displaySection}
                         </span>
-                        {!isRebm && u.subSection && (
+                        {!isSme && u.subSection && (
                           <span style={{ marginLeft: '0.4rem', fontSize: '0.75rem', fontWeight: 700, color: '#475569' }}>· {u.subSection}</span>
                         )}
                         {isApproved && (!u.section || !(u.subSection || u.rebmArea)) && (
@@ -1351,6 +1374,27 @@ const AdminPortal = () => {
                           >
                             Edit designation
                           </button>
+                        )}
+                        {isApproved && !isSectionMgr && (
+                          <div style={{ marginTop: '0.55rem', fontSize: '0.72rem', color: '#475569', minWidth: 170 }}>
+                            <div style={{ fontWeight: 700 }}>Section manager</div>
+                            <select
+                              value={u.managerId || ''}
+                              disabled={managerSaving === u.id}
+                              onChange={e => saveManager(u, e.target.value)}
+                              title="Printed as the Secondary Contact of this user's proposals"
+                              style={{ marginTop: '0.2rem', width: '100%', maxWidth: 200, padding: '0.3rem', border: '1px solid #cbd5e1', borderRadius: '0.4rem', fontSize: '0.75rem', background: '#fff' }}
+                            >
+                              <option value="">{u.manager && u.manager.auto ? `Automatic: ${u.manager.name}` : 'Automatic: none found'}</option>
+                              {sectionManagers.filter(m => m.id !== u.id).map(m => (
+                                <option key={m.id} value={m.id}>{m.name || m.email}{m.subSection || m.rebmArea ? ` (${m.section === 'SME' ? 'SME - ' : ''}${m.subSection || m.rebmArea})` : ''}</option>
+                              ))}
+                              <option value="none">No section manager</option>
+                            </select>
+                            {!u.manager && u.managerId !== 'none' && (
+                              <div style={{ color: '#b45309', fontWeight: 700, marginTop: '0.2rem' }}>Not set: the Secondary Contact prints empty</div>
+                            )}
+                          </div>
                         )}
                       </td>
 

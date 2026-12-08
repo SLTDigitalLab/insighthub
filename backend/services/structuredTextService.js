@@ -55,7 +55,15 @@ function toBlocks(value) {
 
 const toXml = value => blocksToOoxml(toBlocks(value));
 
+// What a block prints. The "about" block ("How we can help you") prints only its recommended products: the paragraph describing the
+// customer's company (its introduction) is left out (Phase 2). A block with no items is older plain text and prints as it always did.
+function forPrint(name, value) {
+  if (roleOf(name) !== 'about' || !isStructured(value)) return value;
+  const v = normalize(value);
+  return v.items.length ? { ...v, intro: '' } : value;
+}
+
 // plain text of the whole block (checks that read text, never printed)
 const toPlainText = value => toBlocks(value).map(b => b.title || b.text).join('\n');
 
-module.exports = { STRUCTURED_TAGS, roleOf, isStructuredTag, isStructured, isRemoved, normalize, isEmpty, toBlocks, toXml, toPlainText };
+module.exports = { STRUCTURED_TAGS, forPrint, roleOf, isStructuredTag, isStructured, isRemoved, normalize, isEmpty, toBlocks, toXml, toPlainText };

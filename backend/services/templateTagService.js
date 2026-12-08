@@ -11,7 +11,7 @@ const { logo } = require('../proposal/renderSettings');
 const CONTEXT_CHARS = 200;
 
 function newNode(name, type, where) {
-  return { name, type, where, children: new Map() };
+  return { name, type, where, sections: where ? [where.section || ''] : [], children: new Map() };
 }
 
 // Walks one file's tokens, adding tags under `parent`; `flat` collects the readable text so each tag can get context.
@@ -42,8 +42,10 @@ function walk(tokens, parent, flat) {
       if (!node) {
         node = newNode(t.value, type, where);
         parent.children.set(t.value, node);
-      } else if (isLoop && node.type !== 'loop') {
-        node.type = 'loop';
+      } else {
+        if (isLoop && node.type !== 'loop') node.type = 'loop';
+        // the same tag used again under another heading (e.g. the account manager's name in the letter and on the contact page)
+        if (!node.sections.includes(flat.section || '')) node.sections.push(flat.section || '');
       }
       flat.text += `{${t.raw || t.value}}`;
       if (isLoop) {
@@ -84,6 +86,9 @@ function childEntry(child) {
   };
 }
 
+// every heading the tag is used under, in document order: only listed when there is more than one (the edit screen shows the field in each)
+const sectionsOf = node => (node.sections.length > 1 ? { sections: node.sections } : {});
+
 function toEntry(node) {
   if (node.type === 'loop') {
     return {
@@ -91,10 +96,11 @@ function toEntry(node) {
       type: 'loop',
       context: contextOf(node.where),
       section: node.where.section || '',
+      ...sectionsOf(node),
       children: [...node.children.values()].map(childEntry),
     };
   }
-  return { name: node.name, type: node.type, context: contextOf(node.where), section: node.where.section || '' };
+  return { name: node.name, type: node.type, context: contextOf(node.where), section: node.where.section || '', ...sectionsOf(node) };
 }
 
 // Returns { tags, errors, warnings }. Parse errors (and an unreadable file) go to `errors`; the caller rejects the upload.

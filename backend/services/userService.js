@@ -7,7 +7,7 @@ const SLT_SECTIONS = [
   'Enterprise Medium',
   'Government',
   'Carrier business',
-  'REBM'
+  'SME' // was "REBM" (renamed in Phase 2); stored REBM users are moved to SME when the users are loaded
 ];
 
 const MOBITEL_SECTIONS = [
@@ -15,6 +15,19 @@ const MOBITEL_SECTIONS = [
   'Mobitel LB',
   'Mobitel MB'
 ];
+
+// The SLT section once called "REBM" is now "SME". Users stored with the old name are moved over when the users are loaded, so their
+// new proposals get SLTM-SME-<sub>-... references; proposals already made keep the reference they were given.
+const LEGACY_SME_SECTION = 'REBM';
+function migrateLegacySection(user) {
+  if (!user || typeof user !== 'object') return false;
+  let changed = false;
+  if (user.section === LEGACY_SME_SECTION) { user.section = 'SME'; changed = true; }
+  ['userType', 'department'].forEach(k => {
+    if (typeof user[k] === 'string' && /^REBM - /.test(user[k])) { user[k] = user[k].replace(/^REBM - /, 'SME - '); changed = true; }
+  });
+  return changed;
+}
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -36,6 +49,10 @@ class UserService {
       if (fs.existsSync(USERS_FILE)) {
         const raw = fs.readFileSync(USERS_FILE, 'utf8');
         this.users = JSON.parse(raw);
+        if (Array.isArray(this.users) && this.users.filter(migrateLegacySection).length) {
+          console.log('[UserService] Renamed the REBM section to SME for the stored users.');
+          this.saveUsers();
+        }
       } else {
         const defaultTemplate = path.join(__dirname, '..', 'data', 'users.default.json');
         if (fs.existsSync(defaultTemplate)) {
@@ -98,7 +115,11 @@ class UserService {
   }
 
   getAllUsers() {
-    return this.users.map(({ approvalToken, declineToken, ...safeUser }) => safeUser);
+    // manager: the Section Manager in use for this user ({ id, name, auto }), so the Admin Portal can show and change it
+    return this.users.map(({ approvalToken, declineToken, ...safeUser }) => {
+      const m = this.managerOf(safeUser);
+      return { ...safeUser, manager: m ? { id: m.user.id, name: m.user.name || m.user.email, auto: m.auto } : null };
+    });
   }
 
   /**
@@ -111,12 +132,12 @@ class UserService {
     const sub = String(subSection || '').trim().toUpperCase();
     if (!/^[A-Z0-9]{1,20}$/.test(sub)) throw new Error('Sub-section must be 1-20 letters or digits.');
     const hierarchy = this.formatUserHierarchy({ section, subSection: sub, designation: user.designation });
-    if (!['Enterprise Large', 'Enterprise Medium', 'Government', 'Carrier business', 'REBM'].includes(hierarchy.section)) throw new Error('Unknown section.');
+    if (!['Enterprise Large', 'Enterprise Medium', 'Government', 'Carrier business', 'SME'].includes(hierarchy.section)) throw new Error('Unknown section.');
     user.section = hierarchy.section;
     user.subSection = hierarchy.subSection;
     user.department = hierarchy.department;
     user.userType = hierarchy.userType;
-    user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : '';
+    user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : '';
     this.saveUsers();
     return user;
   }
@@ -138,6 +159,73 @@ class UserService {
     user.userType = hierarchy.userType;
     this.saveUsers();
     return user;
+  }
+
+  // ---- Section Manager of a user (Phase 2 #4) ------------------------------------------------------------------------------
+  // user.managerId: the id of the Section Manager an admin chose; 'none' = the admin chose no manager; missing / '' = automatic:
+  // the one approved Section Manager with the same section and sub-section (none when there is no such person or more than one).
+  // The manager is the Secondary Contact printed on the user's proposals.
+  isSectionManager(u) {
+    return !!u && ((u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType)));
+  }
+
+  sectionManagers() {
+    return this.users.filter(u => u.status === 'approved' && this.isSectionManager(u));
+  }
+
+  // { user, auto } or null
+  managerOf(user) {
+    if (!user) return null;
+    const id = String(user.managerId || '');
+    if (id === 'none') return null;
+    if (id) {
+      const chosen = this.users.find(u => u.id === id && u.id !== user.id && u.status === 'approved');
+      return chosen ? { user: chosen, auto: false } : null;
+    }
+    const sub = String(user.subSection || user.rebmArea || '').toUpperCase();
+    if (!user.section || !sub) return null;
+    const same = this.sectionManagers().filter(u => u.id !== user.id && u.section === user.section && String(u.subSection || u.rebmArea || '').toUpperCase() === sub);
+    return same.length === 1 ? { user: same[0], auto: true } : null;
+  }
+
+  // Admin: managerId = a Section Manager's id, 'none', or '' (back to automatic)
+  setManager(userId, managerId) {
+    const user = this.getUserById(userId);
+    if (!user) throw new Error('User not found.');
+    const id = String(managerId || '').trim();
+    if (id && id !== 'none') {
+      const m = this.getUserById(id);
+      if (!m || m.id === user.id || m.status !== 'approved' || !this.isSectionManager(m)) throw new Error('Choose an approved Section Manager.');
+    }
+    if (id) user.managerId = id; else delete user.managerId;
+    this.saveUsers();
+    return user;
+  }
+
+  // The manager's details as they print in the Secondary Contact box ('' for each when there is no manager)
+  managerContact(user) {
+    const m = this.managerOf(user);
+    const u = m ? m.user : {};
+    const clean = v => String(v == null ? '' : v).trim();
+    return { name: clean(u.name), designation: clean(u.designation), phone: clean(u.mobileNumber), email: clean(u.email), division: clean(u.department) || clean(u.rebmArea) };
+  }
+
+  // ---- Who sees which generated proposals (Phase 2) ---------------------------------------------------------------------------
+  // Admins: every proposal. Everyone else: the proposals they generated. A Section Manager also sees the proposals generated by the
+  // users whose Section Manager they are (managerOf: chosen by an admin, or automatic), the same link that prints them as the Secondary
+  // Contact. A proposal whose generator is unknown (an old or deleted account) is visible to admins only.
+  // viewer = verifyAccess(email) of the caller (approved); proposal = a saved proposal ({ generatedBy })
+  canSeeProposal(viewer, proposal) {
+    if (!viewer || !viewer.approved || !proposal) return false;
+    if (viewer.role === 'admin') return true;
+    const email = String((viewer.user && viewer.user.email) || '').trim().toLowerCase();
+    const owner = String(proposal.generatedBy || '').trim().toLowerCase();
+    if (!email || !owner) return false;
+    if (owner === email) return true;
+    const me = this.getUserByEmail(email);
+    if (!this.isSectionManager(me)) return false;
+    const m = this.managerOf(this.getUserByEmail(owner));
+    return !!m && m.user.id === me.id;
   }
 
   getUserById(id) {
@@ -164,14 +252,15 @@ class UserService {
    */
   formatUserHierarchy({ company, section, subSection, designation, userType, rebmArea }) {
     const validSections = [...SLT_SECTIONS, ...MOBITEL_SECTIONS];
+    if (section === LEGACY_SME_SECTION) section = 'SME'; // an old client / record still sending "REBM"
     const isMobitel = company === 'Mobitel' || (section && MOBITEL_SECTIONS.includes(section));
     const resolvedSection = validSections.includes(section)
       ? section
       : (isMobitel ? 'Mobitel SME' : 'Enterprise Large');
 
-    // Every section can carry a sub-section (stored uppercase, it is part of the proposal reference number); REBM keeps its WPC1 default
+    // Every section can carry a sub-section (stored uppercase, it is part of the proposal reference number); SME keeps its WPC1 default
     let resolvedSubSection = String(subSection || rebmArea || '').trim().toUpperCase();
-    if (resolvedSection === 'REBM' && !resolvedSubSection) resolvedSubSection = 'WPC1';
+    if (resolvedSection === 'SME' && !resolvedSubSection) resolvedSubSection = 'WPC1';
 
     const resolvedDesignation = (designation && designation.toLowerCase().includes('section'))
       ? 'Section Manager'
@@ -180,9 +269,9 @@ class UserService {
     let compositeUserType = '';
     let department = '';
 
-    if (!isMobitel && resolvedSection === 'REBM') {
-      compositeUserType = `REBM - ${resolvedSubSection} (${resolvedDesignation})`;
-      department = `REBM - ${resolvedSubSection}`;
+    if (!isMobitel && resolvedSection === 'SME') {
+      compositeUserType = `SME - ${resolvedSubSection} (${resolvedDesignation})`;
+      department = `SME - ${resolvedSubSection}`;
     } else {
       compositeUserType = `${resolvedSection} (${resolvedDesignation})`;
       department = resolvedSection;
@@ -225,7 +314,7 @@ class UserService {
 
     const hierarchy = this.formatUserHierarchy({
       company: detectedCompany,
-      section: section || (userType && userType.includes('REBM') ? 'REBM' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
+      section: section || (userType && /^(REBM|SME) - /.test(userType) ? 'SME' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
       subSection: subSection || rebmArea,
       designation: designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
       userType,
@@ -243,7 +332,7 @@ class UserService {
       user.designation = hierarchy.designation;
       user.userType = hierarchy.userType;
       user.department = hierarchy.department;
-      user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : ''; // REBM area only
+      user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : ''; // SME area only
       user.serviceNumber = serviceNumber?.trim() || user.serviceNumber || '';
       user.mobileNumber = mobileNumber?.trim() || user.mobileNumber || '';
       user.role = role || user.role || 'user';
@@ -266,7 +355,7 @@ class UserService {
       designation: hierarchy.designation,
       userType: hierarchy.userType,
       department: hierarchy.department,
-      rebmArea: hierarchy.section === 'REBM' ? hierarchy.subSection : '',
+      rebmArea: hierarchy.section === 'SME' ? hierarchy.subSection : '',
       serviceNumber: serviceNumber?.trim() || '',
       mobileNumber: mobileNumber?.trim() || '',
       status: 'approved',
@@ -311,7 +400,7 @@ class UserService {
 
     const hierarchy = this.formatUserHierarchy({
       company: detectedCompany,
-      section: section || (userType && userType.includes('REBM') ? 'REBM' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
+      section: section || (userType && /^(REBM|SME) - /.test(userType) ? 'SME' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
       subSection: subSection || rebmArea,
       designation: designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
       userType,
@@ -330,7 +419,7 @@ class UserService {
       user.designation = hierarchy.designation;
       user.userType = hierarchy.userType;
       user.department = hierarchy.department;
-      user.rebmArea = hierarchy.section === 'REBM' ? hierarchy.subSection : ''; // REBM area only
+      user.rebmArea = hierarchy.section === 'SME' ? hierarchy.subSection : ''; // SME area only
       user.serviceNumber = serviceNumber?.trim() || user.serviceNumber || '';
       user.mobileNumber = mobileNumber?.trim() || user.mobileNumber || '';
       user.note = note?.trim() || '';
@@ -352,7 +441,7 @@ class UserService {
       designation: hierarchy.designation,
       userType: hierarchy.userType,
       department: hierarchy.department,
-      rebmArea: hierarchy.section === 'REBM' ? hierarchy.subSection : '',
+      rebmArea: hierarchy.section === 'SME' ? hierarchy.subSection : '',
       serviceNumber: serviceNumber?.trim() || '',
       mobileNumber: mobileNumber?.trim() || '',
       note: note?.trim() || '',

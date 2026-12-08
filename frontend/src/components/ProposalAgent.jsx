@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 // React hooks for state, effects, memoised lists and DOM refs
 import axios from 'axios';
+import { useBlocker } from 'react-router-dom';
+import { createPortal } from 'react-dom';
 // Same HTTP client as the rest of InsightHub
 import { Search, Building2, MapPin, Star, Download, ChevronDown, ChevronRight, ArrowLeft, Loader2, FileText, Plus, Trash2, Sparkles, X, RefreshCw, Upload, Save } from 'lucide-react';
 import { saveProposalFields, downloadProposalStepFile } from '../api';
 import ViewOnlyBanner from './ViewOnlyBanner';
-import { isFinalStatus } from '../utils/proposalSteps';
+import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
 // Same icon library the Dashboard already uses
 import ConfirmModal from './ConfirmModal';
 
@@ -68,12 +70,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   // Read any saved draft session so tab switching or browser sleep never loses in-progress proposal
   const savedSession = useMemo(() => {
     if (mode) return null;
+    try { localStorage.removeItem(ACTIVE_SESSION_KEY); } catch {} // the copy older versions kept forever in localStorage
     try {
-      const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+      const raw = sessionStorage.getItem(ACTIVE_SESSION_KEY);
       const session = raw ? JSON.parse(raw) : null;
       // A session saved by a different version of the editor (fields without the requirement / investment tables) cannot be opened
       if (session?.fields && !(Array.isArray(session.fields.requirements) && Array.isArray(session.fields.investment))) {
-        localStorage.removeItem(ACTIVE_SESSION_KEY);
+        sessionStorage.removeItem(ACTIVE_SESSION_KEY);
         return null;
       }
       return session;
@@ -109,6 +112,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     if (savedSession?.fields) return savedSession.fields;
     return null;
   });
+  // Id of the proposal generated in this editor (the server saves it on Generate), so its later edits can be saved to it
+  const [generatedId, setGeneratedId] = useState(() => (!initialProposal && savedSession?.generatedId) || '');
+  // The fields as last generated / opened / saved (JSON). The editor has unsaved edits while `fields` differs from it.
+  const savedFieldsRef = useRef(
+    initialProposal?.fields ? JSON.stringify(initialProposal.fields)
+      : (savedSession?.fields ? (savedSession.savedFields ?? JSON.stringify(savedSession.fields)) : null)
+  );
 
   const [refFromSection, setRefFromSection] = useState(() => {
     if (savedSession?.refFromSection !== undefined) return savedSession.refFromSection;
@@ -124,6 +134,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const [manual, setManual] = useState({ name: '', address: '', category: '' });
   // Business typed in by hand — used when the search isn't available or doesn't find the business
   const [catalogue, setCatalogue] = useState([]);
+  const [addingProduct, setAddingProduct] = useState(false); // Proposed solution > Add product is fetching the new rows
   // Client-logo placeholders of the active template ({ kind, location }); null until loaded
   const [logoSlots, setLogoSlots] = useState(null);
   // Per-product network diagrams (override for this proposal in fields.diagramOverrides; optional default for the product)
@@ -193,8 +204,10 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const [preview, setPreview] = useState({ url: '', pages: {}, fields: null });
   // Last good preview: blob URL of the PDF, section pages, and the fields it was made from
   const [previewError, setPreviewError] = useState('');
-  const [viewMode, setViewMode] = useState('doc');
-  // 'doc' (interactive live document sheet) | 'pdf' (LibreOffice PDF iframe)
+  const [viewMode, setViewMode] = useState('pdf');
+  // 'pdf' (the real document: running header with the reference, page numbers) | 'doc' (interactive live document sheet).
+  // The PDF is the starting view (Phase 2 #10); Document View is a button, and the fallback when the PDF cannot be made.
+  const [sectionSignal, setSectionSignal] = useState({ n: 0, open: true }); // Expand all / Collapse all for the edit sections
   const [jump, setJump] = useState({ page: 1, n: 0 });
   // Page the preview is showing; n changes on every chip click so the viewer reloads at that page
   const [mobileStep3Tab, setMobileStep3Tab] = useState('editor');
@@ -235,7 +248,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       }
     }
     const enriched = { ...b, leadLogo };
-    setBusiness(enriched); setSelected([]); setFilter(''); setOpenPillars({}); setError(''); setFields(null);
+    setBusiness(enriched); setSelected([]); setFilter(''); setOpenPillars({}); setError(''); setFields(null); setGeneratedId('');
     // Start a fresh proposal for this business
     try {
       const { data } = await axios.get(`${API}/products`, { params: { category: b.category } });
@@ -266,6 +279,8 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       const next = { ...data.fields, ...contactEdits.current, leadLogo: business.leadLogo || data.fields?.leadLogo || '' };
       // Contact values the rep already typed this session win over the regenerated ones
       setFields(next);
+      setGeneratedId(data.proposalId || '');
+      savedFieldsRef.current = JSON.stringify(next); // just generated and saved by the server: nothing unsaved yet
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = '';
       setPreview({ url: '', pages: {}, fields: null }); setPreviewError(''); setJump({ page: 1, n: 0 });
@@ -297,10 +312,13 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   }
 
   // Saves the edits of a saved proposal. A content change becomes the next version (v1 stays as it was); no change creates nothing.
+  // Where Save changes writes: the proposal opened from Generated Proposals, else the one generated here
+  const saveTarget = (initialProposal && (initialProposal.id || initialProposal.refNo)) || generatedId;
   async function handleSaveChanges() {
     setBusy('save'); setError(''); setSaveMsg('');
     try {
-      const d = await saveProposalFields(initialProposal.id || initialProposal.refNo, fields, user.email);
+      const d = await saveProposalFields(saveTarget, fields, user.email);
+      savedFieldsRef.current = JSON.stringify(fields);
       if (onSaved && d.proposal) onSaved(d.proposal);
       setSaveMsg(d.changed ? `Saved as v${d.currentVersion}` : `No changes to save (still v${d.currentVersion})`);
       setTimeout(() => setSaveMsg(''), 6000);
@@ -338,6 +356,50 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     setFields(f => ({ ...f, recommendations: f.recommendations.map((r, n) => (n === i ? { ...r, id, name: p ? p.name : '', reason: p ? (String(p.description).match(/^.*?[.!?](\s|$)/) || [p.description])[0].trim() : '' } : r)) }));
   };
   // Picking another product takes its exact catalogue name and a starting reason from its catalogue description
+
+  // Proposed solution > Add product: the server returns the rows Generate would have made for this product, and each one is
+  // added at the end of its table (Proposed solution, solution components, Your investment, Terms and conditions). Saved with
+  // Save changes like any other edit.
+  async function addProduct(id) {
+    if (!id) return;
+    setAddingProduct(true); setError('');
+    try {
+      const { data } = await axios.post(`${API}/product-rows`, { business: business || {}, productId: id });
+      setFields(f => {
+        const next = { ...f };
+        Object.entries((data && data.rows) || {}).forEach(([key, row]) => {
+          if (key === 'productTerms' && !Array.isArray(f.productTerms)) return; // older proposal: its terms are taken from Proposed solution when the document is made
+          const rows = Array.isArray(f[key]) ? f[key] : [];
+          const station = key === 'components' && !row.station ? (rows.find(r => r.station) || {}).station : '';
+          next[key] = [...rows, station ? { ...row, station } : row];
+          // the station is the customer's town; when the business has none, the one already in the table is used
+        });
+        return next;
+      });
+    } catch (err) { setError(await apiError(err)); } finally { setAddingProduct(false); }
+  }
+
+  // Removing a product from Proposed solution also removes its terms (same product id), its Your investment row and its solution
+  // components row. Those two have no product id, so the row is found by name: the investment description is the catalogue name
+  // or the title shown here; the component's service is the catalogue service. Only the first match goes; a row the rep renamed
+  // is left for them to remove. A custom item (no product id) removes only itself.
+  const removeRequirement = i => setFields(f => {
+    const req = f.requirements[i];
+    const next = { ...f, requirements: f.requirements.filter((_, n) => n !== i) };
+    if (!req || !req.id) return next;
+    const p = byId[req.id] || {};
+    const norm = s => String(s || '').trim().toLowerCase();
+    const dropFirst = (key, match) => {
+      if (!Array.isArray(f[key])) return;
+      const at = f[key].findIndex(match);
+      if (at >= 0) next[key] = f[key].filter((_, n) => n !== at);
+    };
+    const names = [p.name, req.title].map(norm).filter(Boolean);
+    dropFirst('productTerms', r => r.id === req.id);
+    dropFirst('investment', r => names.includes(norm(r.description)));
+    if (p.service) dropFirst('components', r => norm(r.service) === norm(p.service));
+    return next;
+  });
 
   async function refreshPreview(f = fields) {
     if (!f) return;
@@ -382,7 +444,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     }
   }, [business?.category, catalogue.length]);
 
-  // Auto-persist active proposal session to localStorage (prevents loss on tab switch, sleep, or reload)
+  // Auto-persist the active proposal to sessionStorage: survives a reload of this tab, but closing the tab or leaving this page starts blank
   useEffect(() => {
     if (mode) return;
     if (step === 'edit' && fields && business) {
@@ -394,10 +456,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           fields,
           refFromSection,
           contactEdits: contactEdits.current,
+          savedFields: savedFieldsRef.current,
+          generatedId, // so a reload still knows which edits were not saved
           viewMode,
           updatedAt: Date.now()
         };
-        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
       } catch (err) {
         console.warn('[proposalAgent/saveSession]', err);
       }
@@ -409,14 +473,35 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           selected,
           updatedAt: Date.now()
         };
-        localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
+        sessionStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify(payload));
       } catch {}
     }
-  }, [step, fields, business, selected, refFromSection, viewMode]);
+  }, [step, fields, business, selected, refFromSection, viewMode, generatedId]);
+
+  // Leaving this page (another sidebar item) forgets the draft, so opening Product Proposal again starts blank. A tab switch or sleep does
+  // not unmount the page, and a reload does not run this, so in-progress work is still kept in those cases.
+  useEffect(() => () => {
+    if (mode) return;
+    try { sessionStorage.removeItem(ACTIVE_SESSION_KEY); } catch {}
+  }, []);
+
+  // Unsaved edits: the proposal is open in the editor and differs from what was last generated / opened / saved
+  // (worked out on every render, not memoised: a save changes savedFieldsRef without changing `fields`)
+  const hasUnsavedEdits = !mode && !viewOnly && step === 'edit' && !!fields && JSON.stringify(fields) !== savedFieldsRef.current;
+  // Leaving for another page asks first (a tab of this page, e.g. Generated Proposals, keeps the editor open, so it is not asked)
+  const leaveBlocker = useBlocker(({ currentLocation, nextLocation }) => hasUnsavedEdits && currentLocation.pathname !== nextLocation.pathname);
+  // Closing the tab / browser with unsaved edits shows the browser's own "Leave site?" question
+  useEffect(() => {
+    if (!hasUnsavedEdits) return undefined;
+    const warn = e => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasUnsavedEdits]);
 
   useEffect(() => {
     if (initialProposal && initialProposal.fields) {
       setFields(initialProposal.fields);
+      savedFieldsRef.current = JSON.stringify(initialProposal.fields);
       const b = initialProposal.business || { name: initialProposal.companyName, category: initialProposal.category, address: initialProposal.address };
       setBusiness(b);
       const sel = Array.isArray(initialProposal.products) ? initialProposal.products.map(p => typeof p === 'object' ? p.id : p).filter(Boolean) : [];
@@ -435,9 +520,11 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   const executeStartFresh = () => {
     setConfirmFreshOpen(false);
     try {
-      localStorage.removeItem(ACTIVE_SESSION_KEY);
+      sessionStorage.removeItem(ACTIVE_SESSION_KEY);
     } catch {}
     setFields(null);
+    savedFieldsRef.current = null;
+    setGeneratedId('');
     setBusiness(null);
     setSelected([]);
     setFilter('');
@@ -460,6 +547,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   }
+  // The PDF view with no PDF yet (a reloaded tab, or the first preview still to start): make it, once. A failure switches to
+  // Document View (refreshPreview), so this never repeats on its own.
+  useEffect(() => {
+    if (mode || step !== 'edit' || !fields || viewMode !== 'pdf' || preview.url || previewing || previewError) return;
+    refreshPreview();
+  }, [mode, step, viewMode, preview.url]); // eslint-disable-line react-hooks/exhaustive-deps
   const previewStale = !!preview.url && preview.fields !== fields;
   // The rep edited something since the last refresh
 
@@ -569,8 +662,10 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     </div>
   ) : (
     <div style={S.bizBar}>
-      <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}>
-        <ArrowLeft size={16} /> {step === 'edit' ? 'Change products' : 'Change business'}
+      {/* from the editor this goes back to the product list; Generate there makes a NEW proposal (new reference), this one is kept as it is */}
+      <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}
+        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays as it is in Generated Proposals.' : undefined}>
+        <ArrowLeft size={16} /> {step === 'edit' ? 'Pick other products (new proposal)' : 'Change business'}
       </button>
       <div style={{ minWidth: 0, flex: 1 }}>
         <div style={{ fontWeight: 700, fontSize: '1.08rem', color: 'var(--text-main, #0f172a)' }}>{business.name}</div>
@@ -874,12 +969,18 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
 
       <div className="proposal-split-container" style={S.split}>
         <div className={`proposal-split-left ${mobileStep3Tab === 'preview' ? 'mobile-hidden-pane' : ''}`} style={S.left}>
-          <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           <div style={S.h2}>Edit proposal</div>
-          <p style={{ ...S.meta, marginBottom: 12 }}>Click Refresh preview to see your edits in the PDF.</p>
+          <p style={{ ...S.meta, marginBottom: 8 }}>Click Refresh preview to see your edits in the PDF.</p>
+          {/* outside the disabled fieldset, so they also work on a view-only proposal */}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
+            <button type="button" onClick={() => setSectionSignal(x => ({ n: x.n + 1, open: true }))} style={S.sectionAllBtn}>Expand all</button>
+            <button type="button" onClick={() => setSectionSignal(x => ({ n: x.n + 1, open: false }))} style={S.sectionAllBtn}>Collapse all</button>
+          </div>
+          <SectionSignal.Provider value={sectionSignal}>
+          <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
           {(logoHome === 'own' || (logoHome === 'about' && aboutRemoved)) && <Section title="Client Logo">{logoCard}</Section>}
 
-          <Section title="Cover & letter (pages 1–3)">
+          <Section title="Cover & letter">
             {logoHome === 'coverLetter' && logoCard}
             {field('Business name', 'companyName')}
             <div className="proposal-two-col" style={S.two}>{refField()}{field('Date (DD/MM/YYYY)', 'proposalDate')}</div>
@@ -894,40 +995,9 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <p style={S.meta}>The letter's closing line uses the Primary Contact name and number (Contact page section below).</p>
           </Section>
 
-          <Section title="Your requirements (page 6)">
-            {logoHome === 'requirements' && logoCard}
-            {fields.requirements.map((r, i) => (
-              <div key={i} style={S.card}>
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <input style={{ ...S.input, flex: 1, fontWeight: 600 }} value={r.title} onChange={e => setRow('requirements', i, 'title', e.target.value)} />
-                  <button style={S.del} onClick={() => delRow('requirements', i)} title="Remove"><Trash2 size={15} /></button>
-                </div>
-                <textarea rows={3} style={{ ...S.input, marginTop: 6 }} value={r.text} onChange={e => setRow('requirements', i, 'text', e.target.value)} />
-                <div style={S.meta}>{r.id ? 'Network diagram included' : 'No diagram (custom requirement)'}</div>
-                {r.id && diagramControls(r)}
-                {(byId[r.id]?.features || []).length > 0 && (
-                  <div style={{ marginTop: 8 }}>
-                    <label style={{ ...S.meta, gap: 6, cursor: 'pointer', color: 'var(--text-main, #0f172a)', fontWeight: 600 }}>
-                      <input type="checkbox" checked={r.showFeatures !== false} onChange={e => setRow('requirements', i, 'showFeatures', e.target.checked)} />
-                      Show Key Features
-                    </label>
-                    {/* On by default; unticked = this product's Key Features are left out of the preview and the Word/PDF */}
-                    <ul style={{ ...S.featureList, opacity: r.showFeatures !== false ? 1 : 0.45 }}>
-                      {byId[r.id].features.map((f, n) => <li key={n}>{f}</li>)}
-                    </ul>
-                    {/* Read-only: exact wording from the Product & Solution Portfolio knowledge base, as it will print */}
-                  </div>
-                )}
-              </div>
-            ))}
-            <button style={S.add} onClick={() => addRow('requirements', { id: '', title: '', text: '' })}><Plus size={14} /> Add requirement</button>
-          </Section>
-
-          {aboutRemoved ? <RemovedSection title="About you and how we can help you" onRestore={() => setAboutRemoved(false)} /> : (
-          <Section title="About you and how we can help you (page 7)" onRemove={() => setAboutRemoved(true)}>
+          {aboutRemoved ? <RemovedSection title="How we can help you" onRestore={() => setAboutRemoved(false)} /> : (
+          <Section title="How we can help you" onRemove={() => setAboutRemoved(true)}>
             {logoHome === 'about' && logoCard}
-            {field('About the business (2–4 sentences)', 'aboutDescription', 5)}
-            <p style={S.meta}>Written only from the business details above. Add facts you know about the customer; nothing is looked up.</p>
             <div style={{ ...S.groupLabel, marginTop: 6 }}>Recommended SLT-MOBITEL products</div>
             {(fields.recommendations || []).map((r, i) => (
               <div key={i} style={S.card}>
@@ -954,6 +1024,43 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
           </Section>
           )}
 
+          {/* the template prints these products, their text and diagrams under PROPOSED SOLUTION (there is no "requirements" page) */}
+          <Section title="Proposed solution">
+            {logoHome === 'requirements' && logoCard}
+            {fields.requirements.map((r, i) => (
+              <div key={i} style={S.card}>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input style={{ ...S.input, flex: 1, fontWeight: 600 }} value={r.title} onChange={e => setRow('requirements', i, 'title', e.target.value)} />
+                  <button style={S.del} onClick={() => removeRequirement(i)} title={r.id ? 'Remove this product (also its investment row and terms)' : 'Remove'}><Trash2 size={15} /></button>
+                </div>
+                <textarea rows={3} style={{ ...S.input, marginTop: 6 }} value={r.text} onChange={e => setRow('requirements', i, 'text', e.target.value)} />
+                <div style={S.meta}>{r.id ? 'Network diagram included' : 'No diagram (custom item)'}</div>
+                {r.id && diagramControls(r)}
+                {(byId[r.id]?.features || []).length > 0 && (
+                  <div style={{ marginTop: 8 }}>
+                    <label style={{ ...S.meta, gap: 6, cursor: 'pointer', color: 'var(--text-main, #0f172a)', fontWeight: 600 }}>
+                      <input type="checkbox" checked={r.showFeatures !== false} onChange={e => setRow('requirements', i, 'showFeatures', e.target.checked)} />
+                      Show Key Features
+                    </label>
+                    {/* On by default; unticked = this product's Key Features are left out of the preview and the Word/PDF */}
+                    <ul style={{ ...S.featureList, opacity: r.showFeatures !== false ? 1 : 0.45 }}>
+                      {byId[r.id].features.map((f, n) => <li key={n}>{f}</li>)}
+                    </ul>
+                    {/* Read-only: exact wording from the Product & Solution Portfolio knowledge base, as it will print */}
+                  </div>
+                )}
+              </div>
+            ))}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select style={{ ...S.input, flex: '1 1 180px', marginBottom: 8 }} value="" disabled={addingProduct} onChange={e => addProduct(e.target.value)}>
+                <option value="">{addingProduct ? 'Adding…' : '+ Add product…'}</option>
+                {catalogue.filter(p => !fields.requirements.some(r => r.id === p.id)).map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+              <button style={S.add} onClick={() => addRow('requirements', { id: '', title: '', text: '' })}><Plus size={14} /> Add custom item</button>
+            </div>
+            <p style={S.meta}>An added product also gets a row in Your investment and its terms in Terms and conditions (fill in the prices there); removing a product removes those too.</p>
+          </Section>
+
           <Section title="Your investment (LKR)">
             {logoHome === 'investment' && logoCard}
             {fields.investment.map((r, i) => (
@@ -979,8 +1086,12 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
               <label key={r.id || i} style={S.label}>
                 <span>{i + 1}. {r.name}</span>
                 <textarea rows={5} style={S.input} value={r.terms || ''} onChange={e => setRow('productTerms', i, 'terms', e.target.value)} />
+                {/* Removes only this product's terms from the document; the product itself stays in Proposed solution */}
+                <button type="button" style={{ ...S.del, marginTop: 4 }} onClick={() => delRow('productTerms', i)}><Trash2 size={14} /> Remove these terms</button>
               </label>
-            )) : <p style={S.meta}>The terms of each product are taken from the product catalogue when the document is made. Generate the proposal again to edit them here.</p>}
+            )) : Array.isArray(fields.productTerms)
+              ? <p style={S.meta}>No product terms are printed. Adding a product in Proposed solution adds its terms here.</p>
+              : <p style={S.meta}>The terms of each product are taken from the product catalogue when the document is made. Generate the proposal again to edit them here.</p>}
             <p style={S.meta}>Each product's own terms, printed under its name in the template's product terms section (if the template has one). Edit them for this proposal only; clear a box and that product prints no terms.</p>
           </Section>
 
@@ -995,7 +1106,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <div className="proposal-two-col" style={S.two}>{field('Name', 'rebmName')}{field('Designation', 'rebmDesignation')}</div>
             <div className="proposal-two-col" style={S.two}>{field('Contact Number', 'rebmPhone')}{field('Email', 'rebmEmail')}</div>
             {field('Division', 'rebmDivision')}
-            <p style={S.meta}>Filled from the backend's proposal settings, not from your account. Empty fields print nothing.</p>
+            <p style={S.meta}>Filled from your Section Manager's InsightHub account (an admin sets who that is in the Admin Portal). You can change it here for this proposal; empty fields print nothing.</p>
           </Section>
 
           <Section title="Acknowledgements page">
@@ -1016,6 +1127,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
             <p style={S.meta}>An empty line prints the dotted line for the customer to fill in by hand.</p>
           </Section>
           </fieldset>
+          </SectionSignal.Provider>
         </div>
 
         <div className={`proposal-split-right ${mobileStep3Tab === 'editor' ? 'mobile-hidden-pane' : ''}`} style={S.right}>
@@ -1061,7 +1173,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
                 </button>
               </div>
 
-              {[['Cover', 'cover'], ['Letter', 'letter'], ['Requirements', 'requirements'], ['About', 'about'], ['Solution', 'solution'], ['Investment', 'investment']].map(([label, key]) => {
+              {[['Cover', 'cover'], ['Letter', 'letter'], ['How we can help', 'about'], ['Proposed solution', 'requirements'], ['Solution', 'solution'], ['Investment', 'investment']].map(([label, key]) => {
                 const page = preview.url ? preview.pages[key] : 0;
                 if (viewMode === 'pdf' && preview.url && !page) return null; // section not found in this template's PDF: no chip
                 return (
@@ -1083,7 +1195,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
               {!previewing && previewStale && <span style={S.meta}>Edits not in preview yet</span>}
             </div>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              {initialProposal && (initialProposal.id || initialProposal.refNo) && !isFinalStatus(initialProposal.status) && ( // Confirmed / Completed: view-only
+              {saveTarget && !(initialProposal && !isEditableStatus(initialProposal.status)) && ( // only Draft / Revised can be saved
                 <>
                   {saveMsg && <span style={S.meta} role="status">{saveMsg}</span>}
                   <button style={S.ghost} disabled={!!busy} onClick={handleSaveChanges} title="Save these edits. A content change creates a new version.">
@@ -1091,7 +1203,9 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
                   </button>
                 </>
               )}
-              <button style={S.ghost} disabled={!!busy} onClick={() => handleExport('docx')}>
+              <button style={S.ghost} disabled={!!busy || !!(viewOnly && initialProposal && wordBlockedFor(initialProposal.status))}
+                title={viewOnly && initialProposal && wordBlockedFor(initialProposal.status) ? 'Word download is not available for Confirmed / Completed proposals' : undefined}
+                onClick={() => handleExport('docx')}>
                 {busy === 'docx' ? <Loader2 size={16} className="spin" /> : <Download size={16} />} Word
               </button>
               <button style={{ ...S.primary, minHeight: 40, padding: '0 16px', background: grad }} disabled={!!busy} onClick={() => handleExport('pdf')}>
@@ -1160,6 +1274,21 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
         onConfirm={executeStartFresh}
         onCancel={() => setConfirmFreshOpen(false)}
       />
+
+      {/* rendered on document.body: the editor may sit in a hidden tab (Generated Proposals) when the user leaves */}
+      {leaveBlocker.state === 'blocked' && createPortal(<ConfirmModal
+        isOpen
+        title="Leave without saving?"
+        message={saveTarget
+          ? 'You have edits on this proposal that are not saved. Click "Save changes" first to keep them, or leave and lose them.'
+          : 'You have edits on this proposal that are not saved. The generated proposal is in Generated Proposals, but the edits made after generating will be lost.'}
+        confirmText="Leave without saving"
+        cancelText="Stay on this page"
+        variant="warning"
+        icon={<Save size={24} color="#d97706" />}
+        onConfirm={() => leaveBlocker.proceed?.()}
+        onCancel={() => leaveBlocker.reset?.()}
+      />, document.body)}
     </div>
   );
 }
@@ -1259,10 +1388,41 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
           </div>
         </div>
 
+        {/* Section: About You & How We Can Help (left out when the rep removed it) */}
+        {!(fields.removedSections || []).includes('about') && <div id="proposal-sec-about" style={{ padding: '28px 36px', borderBottom: border }}>
+          <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 12 }}>
+            HOW WE CAN HELP YOU
+          </div>
+          {/* Client logo, centred directly above the about text, as {%client_logo} sits above {@aboutXml} in the template */}
+          {fields.leadLogo && (
+            <div style={{ textAlign: 'center', marginBottom: 14 }}>
+              <img src={fields.leadLogo} alt={fields.companyName} style={{ maxWidth: '30%', height: 'auto', objectFit: 'contain' }} onError={(e) => { e.target.style.display = 'none'; }} />
+            </div>
+          )}
+          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
+            Recommended SLT-MOBITEL Products for Your Operations:
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
+            {(fields.recommendations || []).map((rec, i) => (
+              <div key={i} style={{ padding: '10px 12px', background: '#f8fafc', border: border, borderRadius: 6 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <strong style={{ fontSize: '0.86rem', color: navy }}>{byId[rec.id]?.name || rec.name || rec.id}</strong>
+                  {rec.highPriority && (
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4 }}>
+                      HIGH PRIORITY
+                    </span>
+                  )}
+                </div>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>{rec.reason || byId[rec.id]?.description || ''}</p>
+              </div>
+            ))}
+          </div>
+        </div>}
+
         {/* Section: Requirements */}
         <div id="proposal-sec-requirements" style={{ padding: '28px 36px', borderBottom: border }}>
           <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 16 }}>
-            YOUR REQUIREMENTS & SOLUTION ARCHITECTURE
+            PROPOSED SOLUTION
           </div>
           {(fields.requirements || []).map((r, i) => {
             const product = byId[r.id];
@@ -1306,41 +1466,6 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
             );
           })}
         </div>
-
-        {/* Section: About You & How We Can Help (left out when the rep removed it) */}
-        {!(fields.removedSections || []).includes('about') && <div id="proposal-sec-about" style={{ padding: '28px 36px', borderBottom: border }}>
-          <div style={{ fontSize: '1rem', fontWeight: 800, color: navy, marginBottom: 12 }}>
-            ABOUT YOU AND HOW WE CAN HELP YOU
-          </div>
-          {/* Client logo, centred directly above the about text, as {%client_logo} sits above {@aboutXml} in the template */}
-          {fields.leadLogo && (
-            <div style={{ textAlign: 'center', marginBottom: 14 }}>
-              <img src={fields.leadLogo} alt={fields.companyName} style={{ maxWidth: '30%', height: 'auto', objectFit: 'contain' }} onError={(e) => { e.target.style.display = 'none'; }} />
-            </div>
-          )}
-          <p style={{ fontSize: '0.88rem', lineHeight: 1.6, color: '#334155', margin: '0 0 16px' }}>
-            {fields.aboutDescription || ''}
-          </p>
-
-          <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#64748b', marginBottom: 8, textTransform: 'uppercase' }}>
-            Recommended SLT-MOBITEL Products for Your Operations:
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 10 }}>
-            {(fields.recommendations || []).map((rec, i) => (
-              <div key={i} style={{ padding: '10px 12px', background: '#f8fafc', border: border, borderRadius: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-                  <strong style={{ fontSize: '0.86rem', color: navy }}>{byId[rec.id]?.name || rec.name || rec.id}</strong>
-                  {rec.highPriority && (
-                    <span style={{ fontSize: '0.68rem', fontWeight: 700, background: '#fef3c7', color: '#92400e', padding: '1px 6px', borderRadius: 4 }}>
-                      HIGH PRIORITY
-                    </span>
-                  )}
-                </div>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#64748b', lineHeight: 1.4 }}>{rec.reason || byId[rec.id]?.description || ''}</p>
-              </div>
-            ))}
-          </div>
-        </div>}
 
         {/* Section: Investment */}
         <div id="proposal-sec-investment" style={{ padding: '28px 36px', borderBottom: border }}>
@@ -1410,16 +1535,25 @@ function ProductRow({ p, on, onToggle, accent }) {
   );
 }
 
+// Expand all / Collapse all (Phase 2 #8): every Section follows the latest signal { n, open } (n changes on each click)
+const SectionSignal = createContext({ n: 0, open: true });
+
 function Section({ title, closed = false, onRemove = null, children }) {
   const [open, setOpen] = useState(!closed);
+  const signal = useContext(SectionSignal);
+  useEffect(() => { if (signal.n) setOpen(signal.open); }, [signal]);
+  // the header is a role="button" div, not a <button>: the form's <fieldset disabled> (view-only proposals) would disable a button,
+  // and opening / closing a section must still work there
+  const toggle = () => setOpen(o => !o);
   // Collapsible group of edit fields; onRemove adds a "Remove section" button next to the title (the whole section then leaves the proposal)
   return (
     <div style={S.group}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-        <button style={S.groupToggle} onClick={() => setOpen(o => !o)}>
+        <div role="button" tabIndex={0} aria-expanded={open} style={S.groupToggle} onClick={toggle}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } }}>
           {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
           <span style={{ flex: 1, textAlign: 'left' }}>{title}</span>
-        </button>
+        </div>
         {onRemove && (
           <button type="button" onClick={onRemove} title="Remove this whole section from the proposal"
             style={{ display: 'inline-flex', alignItems: 'center', gap: 4, flex: '0 0 auto', padding: '4px 9px', borderRadius: 8, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', fontSize: '0.76rem', fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>
@@ -1464,6 +1598,7 @@ const S = {
   h2: { fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main, #0f172a)' },
   group: { border: BORDER, borderRadius: 12, padding: 8, marginBottom: 10, background: '#fff' },
   groupHead: { display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600, fontSize: '0.88rem', padding: '4px 6px 8px', color: 'var(--text-main, #0f172a)' },
+  sectionAllBtn: { padding: '4px 10px', fontSize: '0.78rem', fontWeight: 600, border: BORDER, borderRadius: 8, background: '#fff', color: '#334155', cursor: 'pointer' },
   groupToggle: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', border: 'none', background: 'transparent', padding: 6, fontWeight: 600, fontSize: '0.92rem', cursor: 'pointer', color: 'var(--text-main, #0f172a)' },
   count: { color: '#fff', borderRadius: 999, fontSize: '0.72rem', padding: '1px 8px' },
   productGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: 8, padding: '4px 2px' },

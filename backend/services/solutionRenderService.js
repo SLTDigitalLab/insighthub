@@ -7,6 +7,7 @@ const { textToOoxml } = require('./ooxml');
 const structured = require('./structuredTextService');
 const { removeSectionByTag } = require('./sectionRemovalService');
 const { prepareClientLogo, applyClientLogo } = require('./logoService');
+const solutionDiagram = require('./solutionDiagramService');
 const { docxToPdf } = require('./pdfService');
 const { GROUP_FLAG, buildSchema, flattenTags, applyReference } = require('./solutionSchemaService');
 const { files } = require('../proposal/renderSettings');
@@ -40,7 +41,7 @@ function dataFor(tags, values, inLoop = false) {
       data[tag.name] = rows.map(row => ({ ...dataFor(tag.children, row, true), [GROUP_FLAG]: row[GROUP_FLAG] === true }));
     } else if (tag.type === 'rawXml') {
       // a structured block (introduction + items) is turned into paragraphs here, from its text; plain text prints as it always did
-      data[tag.name] = structured.isStructured(v) ? structured.toXml(v) : textToOoxml(v);
+      data[tag.name] = structured.isStructured(v) ? structured.toXml(structured.forPrint(tag.name, v)) : textToOoxml(v);
     } else {
       data[tag.name] = formatMoney(v, !inLoop);
     }
@@ -124,9 +125,12 @@ function open(file, tags, values) {
   }
   return { zip, flat };
 }
-const renderDoc = (zip, flat, values) => {
+// pictures: raw XML for picture tags ({@solutionDiagram}); a picture tag the template has but that is not given prints nothing (its paragraph goes)
+const renderDoc = (zip, flat, values, pictures = {}) => {
   const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => '', errorLogging: false });
-  doc.render(dataFor(flat, values));
+  const data = dataFor(flat, values);
+  if (flat.some(t => t.name === solutionDiagram.TAG)) data[solutionDiagram.TAG] = pictures[solutionDiagram.TAG] || '';
+  doc.render(data);
   return doc;
 };
 // one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers
@@ -153,7 +157,8 @@ async function fillWithLogo(file, tags, values, label = '') {
   try {
     const { zip, flat } = open(file, tags, body);
     const logoCtx = await prepareClientLogo(zip, clean(meta.leadLogo), meta.leadLogoSize, label);
-    const doc = renderDoc(zip, flat, body);
+    // the solution diagram the rep uploaded (values.__meta.solutionDiagram), under the BOQ of "Proposed solution" (solutionDiagramService.js)
+    const doc = renderDoc(zip, flat, body, { [solutionDiagram.TAG]: await solutionDiagram.diagramXml(zip, meta) });
     await applyClientLogo(doc.getZip(), logoCtx);
     return finishDoc(doc);
   } catch (err) {

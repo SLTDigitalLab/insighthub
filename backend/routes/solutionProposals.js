@@ -11,6 +11,7 @@ const versionSvc = require('../services/proposalVersionService');
 const proposalStorage = require('../services/proposalStorageService');
 const refService = require('../services/refService');
 const logoSvc = require('../services/proposalLogoService');
+const solutionDiagram = require('../services/solutionDiagramService');
 
 // /api/proposals/solution/* - solution proposals built from an uploaded quotation Excel (see services/solutionService.js).
 // Every route needs the signed-in user's email (same check as the status / documents routes of routes/proposals.js).
@@ -22,9 +23,19 @@ function requireUser(req, res, next) {
   const verified = userService.verifyAccess(email);
   if (!verified || !verified.approved) return res.status(403).json({ error: 'Access not approved' });
   req.userEmail = email;
+  req.viewer = verified; // who is asking: decides which proposals they may see (userService.canSeeProposal)
   next();
 }
 router.use(requireUser);
+
+// A saved proposal (the :id of the route, or the `id` an export sends) may only be opened, exported or changed by someone who may see it:
+// admins all, a Section Manager their own + their account managers', everyone else their own. An unknown id is left to the route (404).
+function guardProposal(req, res, next) {
+  const id = (req.params && req.params.id) || (req.body && req.body.id);
+  const proposal = id ? proposalStorage.getProposalById(String(id)) : null;
+  if (proposal && !userService.canSeeProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You do not have access to this proposal' });
+  next();
+}
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const upload = multer({
@@ -47,6 +58,7 @@ router.get('/template', (req, res) => {
     schema: entry ? schemaSvc.buildSchema(entry.tags) : [],
     logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), // the template has a {%client_logo} place
     logoField: entry ? logoSvc.logoFieldOf(entry, schemaSvc.buildSchema(entry.tags)) : '', // the section it belongs to
+    diagramPlace: solutionDiagram.placeOf(entry), // the template's {@solutionDiagram} place ({ section }), null = none
   });
 });
 
@@ -67,10 +79,10 @@ router.post('/extract', async (req, res) => {
   } catch (e) { send(res, e, 'extract'); }
 });
 
-router.post('/export', async (req, res) => {
+router.post('/export', guardProposal, async (req, res) => {
   try {
     const format = req.body && req.body.format === 'pdf' ? 'pdf' : 'docx';
-    const { fields, templateId, companyName, id, logo } = req.body || {};
+    const { fields, templateId, companyName, id, logo, diagram } = req.body || {};
     // The reference printed in the document is the saved proposal's own (found by id) or nothing - never what the fields hold
     const saved = id ? proposalStorage.getProposalById(String(id)) : null;
     // A Product + Solution proposal (or one of its template versions) is rendered by its own store / render service, whichever page asks
@@ -96,7 +108,8 @@ router.post('/export', async (req, res) => {
     const body = fields && typeof fields === 'object' && !Array.isArray(fields) ? { ...fields } : fields;
     if (body && typeof body === 'object') {
       delete body[renderSvc.META_KEY];
-      const meta = logoSvc.withLogo(saved && saved.fields && saved.fields[renderSvc.META_KEY], logo);
+      // the solution diagram likewise: `diagram` is the one being edited (a data URL, '' = none, undefined = as saved)
+      const meta = await solutionDiagram.withDiagram(logoSvc.withLogo(saved && saved.fields && saved.fields[renderSvc.META_KEY], logo), diagram);
       if (logoSvc.hasKeys(meta)) body[renderSvc.META_KEY] = meta;
     }
     // The document prints the reference of the proposal's current step: <base> for Original / Confirmed / Completed, <base>-Vn after a status change
@@ -114,7 +127,7 @@ router.post('/export', async (req, res) => {
 
 // The proposal is found by its id (an old reference still works as the key). The reference is never validated here: an empty, missing
 // or junk reference must not stop any action.
-const resolveRef = (req, res, next) => next();
+const resolveRef = guardProposal;
 
 router.post('/:id/regenerate', resolveRef, async (req, res) => {
   try {
@@ -143,9 +156,9 @@ router.get('/:id', resolveRef, (req, res) => {
   try { res.json({ success: true, ...solution.getSolution(req.params.id) }); } catch (e) { send(res, e, 'get'); }
 });
 
-router.put('/:id/fields', resolveRef, (req, res) => {
+router.put('/:id/fields', resolveRef, async (req, res) => {
   try {
-    const proposal = solution.saveFields(req.params.id, { fields: req.body && req.body.fields, companyName: req.body && req.body.companyName, logo: req.body && req.body.logo }, req.userEmail);
+    const proposal = await solution.saveFields(req.params.id, { fields: req.body && req.body.fields, companyName: req.body && req.body.companyName, logo: req.body && req.body.logo, diagram: req.body && req.body.diagram }, req.userEmail);
     versionSvc.storeVersionFiles(docs.keyOf(proposal), proposal.currentVersion); // Word of this version in the background (a no-op when nothing changed)
     res.json({ success: true, proposal });
   } catch (e) { send(res, e, 'save'); }
@@ -153,6 +166,7 @@ router.put('/:id/fields', resolveRef, (req, res) => {
 
 // shared with the Product + Solution routes (routes/productSolutionProposals.js)
 router.requireUser = requireUser;
+router.guardProposal = guardProposal;
 router.excelUpload = upload;
 
 module.exports = router;

@@ -81,4 +81,23 @@ async function resolveForRender(fields) {
   return out;
 }
 
-module.exports = { processUpload, resolveForRender, defaultFile };
+// Product + Solution proposals (Phase 2 #12): the per-product diagrams the rep changed on the edit screen are kept in
+// fields.__meta.diagramOverrides (product id -> PNG / JPEG data URL), next to the logo. change: undefined = no change, else the
+// whole new map ({} = every product back to its default). Only the proposal's own products are kept; each picture is checked
+// again and stored as PNG / JPEG. Returns a new meta object; the other picture settings are kept. Throws a 4xx for a bad picture.
+async function withOverrides(meta, change, productIds = []) {
+  const next = { ...(meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {}) };
+  if (change === undefined) return next;
+  const map = change && typeof change === 'object' && !Array.isArray(change) ? change : {};
+  const out = {};
+  for (const id of productIds) {
+    if (typeof map[id] !== 'string' || !map[id]) continue;
+    const { mime, buf } = parseDataUrl(map[id]);
+    const norm = await normalize(buf, mime);
+    out[id] = `data:image/${norm.ext === 'jpeg' ? 'jpeg' : 'png'};base64,${norm.buf.toString('base64')}`;
+  }
+  if (Object.keys(out).length) next.diagramOverrides = out; else delete next.diagramOverrides;
+  return next;
+}
+
+module.exports = { processUpload, resolveForRender, withOverrides, defaultFile, parseDataUrl, normalize };

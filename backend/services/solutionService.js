@@ -8,6 +8,7 @@ const schemaSvc = require('./solutionSchemaService');
 const voteSvc = require('./solutionVoteService');
 const refService = require('./refService');
 const logoSvc = require('./proposalLogoService');
+const solutionDiagram = require('./solutionDiagramService');
 const proposalStorage = require('./proposalStorageService');
 const docs = require('./proposalDocsService');
 const { resolveRep, colomboDate } = require('./draftService');
@@ -130,9 +131,14 @@ async function runAgent({ grid, schema, rep, refNo, refRequest, today, template 
   // complete reference or "", never a partial one.
   const refVotes = new Map();
   good.forEach(r => { const q = quotationPart(r.raw, refRequest); if (q) refVotes.set(q, (refVotes.get(q) || 0) + 1); });
-  const quotation = ([...refVotes.entries()].sort((a, b) => b[1] - a[1])[0] || [''])[0];
+  let quotation = ([...refVotes.entries()].sort((a, b) => b[1] - a[1])[0] || [''])[0];
+  // the agent's quotation reference is kept only when the sheet really holds it beside a Reference / PR label (no made-up reference)
+  if (quotation && !refNo && !refService.isQuotationRefInGrid(grid, quotation)) {
+    console.warn(`[solution] the AI agent's quotation reference "${quotation}" is not beside a Reference / PR label in the sheet; leaving it out`);
+    quotation = '';
+  }
   const finalRef = refNo ? refService.sanitizeSolutionRef(refNo) || refNo : refService.safeSolutionRef(rep.account, quotation); // never throws, never ""
-  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, finalRef, today], rep, template && template.userSource);
+  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, (rep.manager || {}).phone, (rep.manager || {}).email, finalRef, today], rep, template && template.userSource);
   result.values = schemaSvc.applyReference(schema, result.values, finalRef, true, true);
   voted.disagreements.forEach(tag => result.warnings.push({ kind: 'row', path: tag, tag, row: null, column: null, value: '', reason: 'The runs of the AI agent disagreed on this table; please check its rows.' }));
   if (template && template.id) store.mergeUserSource(template.id, result.userSource);
@@ -288,17 +294,18 @@ function getSolution(id) {
   if (!proposal || proposal.proposalType !== 'solution') throw fail(404, 'Solution proposal not found');
   const entry = (proposal.templateId && store.get(proposal.templateId)) || store.getActive('solution');
   const schema = entry ? schemaSvc.buildSchema(entry.tags) : [];
-  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema) };
+  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema), diagramPlace: solutionDiagram.placeOf(entry) };
 }
 
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo (proposalLogoService.js)
-function saveFields(id, { fields, companyName, logo }, userEmail = '') {
+// diagram: the same for the solution diagram under the BOQ (solutionDiagramService.js)
+async function saveFields(id, { fields, companyName, logo, diagram }, userEmail = '') {
   const { proposal, schema } = getSolution(id);
   const ownRef = refService.sanitizeSolutionRef(proposal.refNo) || (refService.isValid(proposal.refNo) ? proposal.refNo : '');
   // a reference placeholder holds a full SLTM reference or nothing: junk such as "PR:" is replaced by the proposal's own reference
   const values = schemaSvc.applyReference(schema, schemaSvc.sanitize(schema, fields), ownRef, false, true);
   // the picture settings (customer logo) are not template tags: they are kept from the stored proposal and changed only by `logo`
-  const meta = logoSvc.withLogo(proposal.fields && proposal.fields[logoSvc.META_KEY], logo);
+  const meta = await solutionDiagram.withDiagram(logoSvc.withLogo(proposal.fields && proposal.fields[logoSvc.META_KEY], logo), diagram);
   if (logoSvc.hasKeys(meta)) values[logoSvc.META_KEY] = meta;
   // A new version only when the content really changed (see proposalStorage.reviseProposal)
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({

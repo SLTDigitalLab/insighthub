@@ -88,7 +88,7 @@ const RED = '<w:color w:val="FF0000"/>';
   const sol = require('../services/solutionRenderService');
   const ps = require('../services/productSolutionRenderService');
   const NAME = 'Mr. H.M. Mahinda';
-  const cases = [['product', prod, 'SLTM-REBM-WPE-12345678'], ['solution', sol, 'SLTM-REBM-WPE-2026-0451'], ['productSolution', ps, 'SLTM-REBM-WPE-SP2026-0451'], ['productSolution', ps, 'SLTM-']];
+  const cases = [['product', prod, 'SLTM-SME-WPE-12345678'], ['solution', sol, 'SLTM-SME-WPE-2026-0451'], ['productSolution', ps, 'SLTM-SME-WPE-SP2026-0451'], ['productSolution', ps, 'SLTM-']];
   for (const [type, svc, ref] of cases) {
     await ok(`${type} with "${ref}": cover name and reference are the label's light blue; nothing is FF0000`, async () => {
       const a = store.getActive(type);

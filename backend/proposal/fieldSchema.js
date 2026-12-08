@@ -53,22 +53,24 @@ const FIELDS = [
   { key: 'amPhone', mapHint: "The sales account manager's phone number, in every place it is a red sample or a Word field value.", label: 'Account manager phone', type: 'text', owner: 'system', section: 'contact', source: 'rep.phone' },
   { key: 'amEmail', mapHint: "The sales account manager's email address, as a red sample or a Word field value.", label: 'Account manager email', type: 'text', owner: 'system', section: 'contact', source: 'rep.email' },
   { key: 'amDivision', mapHint: "The sales account manager's office or division, only as a red sample or a Word field value.", label: 'Account manager division', type: 'text', owner: 'system', section: 'contact', source: 'rep.division' },
-  { key: 'rebmName', mapHint: 'The name of the second contact (the sales or regional manager), as a red sample or a Word field value.', label: 'Secondary contact name', type: 'text', owner: 'rep', section: 'contact' },
-  { key: 'rebmDesignation', mapHint: 'The job title of the second contact, only as a red sample or a Word field value. Fixed black wording is not a location.', label: 'Secondary contact designation', type: 'text', owner: 'rep', section: 'contact' },
-  { key: 'rebmPhone', mapHint: 'The phone number of the second contact, as a red sample or a Word field value (the field may show an empty value).', label: 'Secondary contact phone', type: 'text', owner: 'rep', section: 'contact' },
-  { key: 'rebmEmail', mapHint: 'The email address of the second contact, as a red sample or a Word field value.', label: 'Secondary contact email', type: 'text', owner: 'rep', section: 'contact' },
-  { key: 'rebmDivision', mapHint: 'The office or division of the second contact, as a red sample or a Word field value.', label: 'Secondary contact division', type: 'text', owner: 'rep', section: 'contact' },
+  // Secondary Contact = the Section Manager of the user (Phase 2 #4: chosen by an admin, or the one of the same section / sub-section);
+  // filled from that manager's account, still editable by the rep
+  { key: 'rebmName', mapHint: 'The name of the second contact (the sales or regional manager), as a red sample or a Word field value.', label: 'Secondary contact name', type: 'text', owner: 'rep', section: 'contact', source: 'manager.name' },
+  { key: 'rebmDesignation', mapHint: 'The job title of the second contact, only as a red sample or a Word field value. Fixed black wording is not a location.', label: 'Secondary contact designation', type: 'text', owner: 'rep', section: 'contact', source: 'manager.designation' },
+  { key: 'rebmPhone', mapHint: 'The phone number of the second contact, as a red sample or a Word field value (the field may show an empty value).', label: 'Secondary contact phone', type: 'text', owner: 'rep', section: 'contact', source: 'manager.phone' },
+  { key: 'rebmEmail', mapHint: 'The email address of the second contact, as a red sample or a Word field value.', label: 'Secondary contact email', type: 'text', owner: 'rep', section: 'contact', source: 'manager.email' },
+  { key: 'rebmDivision', mapHint: 'The office or division of the second contact, as a red sample or a Word field value.', label: 'Secondary contact division', type: 'text', owner: 'rep', section: 'contact', source: 'manager.division' },
 
   { key: 'ackAddressee1', mapHint: 'First addressee line of the acknowledgement page. Normally fixed black wording: answer not_found unless a red sample is there.', label: 'Acknowledgement addressee line 1', type: 'text', owner: 'rep', section: 'acknowledgement' },
   { key: 'ackAddressee2', mapHint: 'Second addressee line of the acknowledgement page. Normally fixed black wording: answer not_found unless a red sample is there.', label: 'Acknowledgement addressee line 2', type: 'text', owner: 'rep', section: 'acknowledgement' },
   { key: 'ackDate', mapHint: 'The date the CUSTOMER signs the acknowledgement. NOT the proposal submission date. If the template shows dotted lines, answer not_found.', label: 'Acknowledgement date', type: 'text', owner: 'system', section: 'acknowledgement', source: 'today' },
   { key: 'ackPrefill', mappable: false, label: 'Pre-fill acknowledgement lines', type: 'text', owner: 'system', section: 'acknowledgement', source: 'true' },
-  { key: 'ackCompanyName', mapHint: "The company name on the acknowledgement page ('Company Name : ...' line). Takes priority over companyName at that line.", label: 'Acknowledgement company', type: 'text', owner: 'system', section: 'acknowledgement', source: 'company.name' },
-  { key: 'ackAddress', mapHint: "The address on the acknowledgement page ('Address : ...' line).", label: 'Acknowledgement address', type: 'text', owner: 'system', section: 'acknowledgement', source: 'company.address' },
-  { key: 'ackSolution', mapHint: 'The solution name on the acknowledgement page. If the template shows dotted lines for the customer to fill in, answer not_found.', label: 'Acknowledgement solution', type: 'text', owner: 'system', section: 'acknowledgement', source: 'products.names' },
-  { key: 'ackInitialCharge', mapHint: 'Initial charge on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement initial charge', type: 'text', owner: 'rep', section: 'acknowledgement' },
-  { key: 'ackMonthlyCharge', mapHint: 'Monthly charge on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement monthly charge', type: 'text', owner: 'rep', section: 'acknowledgement' },
-  { key: 'ackCommitment', mapHint: 'Commitment period on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement commitment period', type: 'text', owner: 'rep', section: 'acknowledgement' },
+  { key: 'ackCompanyName', mapHint: "The company name on the acknowledgement page ('Company Name : ...' line). Takes priority over companyName at that line.", label: 'Acknowledgement company', type: 'text', owner: 'system', section: 'acknowledgement', source: 'company.name', emptyAs: 'dots' },
+  { key: 'ackAddress', mapHint: "The address on the acknowledgement page ('Address : ...' line).", label: 'Acknowledgement address', type: 'text', owner: 'system', section: 'acknowledgement', source: 'company.address', emptyAs: 'dots' },
+  { key: 'ackSolution', mapHint: 'The solution name on the acknowledgement page. If the template shows dotted lines for the customer to fill in, answer not_found.', label: 'Acknowledgement solution', type: 'text', owner: 'system', section: 'acknowledgement', source: 'products.names', emptyAs: 'dots' },
+  { key: 'ackInitialCharge', mapHint: 'Initial charge on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement initial charge', type: 'text', owner: 'rep', section: 'acknowledgement', emptyAs: 'dots' },
+  { key: 'ackMonthlyCharge', mapHint: 'Monthly charge on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement monthly charge', type: 'text', owner: 'rep', section: 'acknowledgement', emptyAs: 'dots' },
+  { key: 'ackCommitment', mapHint: 'Commitment period on the acknowledgement page. Dotted lines for the customer to fill in mean not_found.', label: 'Acknowledgement commitment period', type: 'text', owner: 'rep', section: 'acknowledgement', emptyAs: 'dots' },
 
   // One row per selected product: its own terms text as ONE paragraph (no splitting, no merging between products). A template
   // that has a {#productTerms} loop shows a numbered title and the terms for every product that has terms; a product whose
@@ -84,7 +86,7 @@ const FIELDS = [
 const BY_KEY = Object.fromEntries(FIELDS.map(f => [f.key, f]));
 
 // Sections that get a quick-jump chip in the preview, in the order the chips are shown
-const CHIP_SECTIONS = ['cover', 'letter', 'requirements', 'about', 'solution', 'investment'];
+const CHIP_SECTIONS = ['cover', 'letter', 'about', 'requirements', 'solution', 'investment']; // document order: How we can help you comes before Proposed solution
 
 // ---- Slots: the places a template can show data (what the AI mapper looks for, what tags are written for) ------------------
 // A slot is a single field (span / table) or a composed block that stands for several fields (letter, requirements, about).

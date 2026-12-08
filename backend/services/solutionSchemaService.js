@@ -11,6 +11,16 @@ const structured = require('./structuredTextService');
 // Fields of the user (the logged-in account manager) the agent may fill tags from
 const USER_FIELDS = ['name', 'phone', 'email', 'designation', 'division'];
 
+// The Secondary Contact box (Phase 2 #4): these tag names (the same keys as the Product proposal's fields) are the user's Section
+// Manager, filled here from that manager's account (resolveRep(...).manager) and never asked from the agent. A template without
+// them is fine. Like GROUP_FLAG, a fixed name the template author writes.
+const MANAGER_TAGS = { rebmName: 'name', rebmDesignation: 'designation', rebmPhone: 'phone', rebmEmail: 'email', rebmDivision: 'division' };
+
+// The Product + Solution template's "Product Investment" table: the selected products' own prices, the same {#investment} table as the
+// Product proposal's. It is never asked from the agent (the quotation Excel is the Solution BOQ): productSolutionService fills one row per
+// selected product and the rep types the prices. Like MANAGER_TAGS, a fixed name the template author writes.
+const PRODUCT_INVESTMENT_TAG = 'investment';
+
 const clean = v => (v == null ? '' : String(v));
 const asText = v => (typeof v === 'string' ? v : (typeof v === 'number' && Number.isFinite(v) ? String(v) : ''));
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -41,14 +51,17 @@ const slim = tag => ({
   type: tag.type === 'loop' ? 'loop' : (tag.type === 'rawXml' ? 'rawXml' : 'text'),
   context: readable(tag.context).slice(0, 200),
   ...(tag.section ? { section: tag.section } : {}),
+  ...(Array.isArray(tag.sections) && tag.sections.length > 1 ? { sections: tag.sections } : {}),
   // the edit screen shows the "about" / "requirements" blocks as an introduction + items (structuredTextService.js), not as one text box
   ...(structured.isStructuredTag(tag) ? { editor: 'structured', role: structured.roleOf(tag.name) } : {}),
   ...(tag.type === 'loop' ? { children: (tag.children || []).map(slim) } : {}),
 });
 
 // tags: the tag list of a stored template version -> [{ name, type: text|rawXml|loop, context, section?, children? }]
+// {@solutionDiagram} is a picture place (solutionDiagramService.js), not a field: the edit form and the AI agent never get it
+const PICTURE_TAGS = new Set(['solutionDiagram']);
 function buildSchema(tags) {
-  return flattenTags(tags).map(slim);
+  return flattenTags(tags).filter(t => !PICTURE_TAGS.has(t.name)).map(slim);
 }
 
 // The schema as the agent gets it: every loop carries a one-line note built from the loop's own fields (no tag names are written
@@ -63,7 +76,7 @@ function agentSchema(schema) {
       + 'Never return the table\'s row of column headings as a row.';
   };
   const walk = tag => (tag.type === 'loop' ? { ...tag, note: note(tag), children: (tag.children || []).map(walk) } : tag);
-  return schema.map(walk);
+  return schema.filter(tag => !MANAGER_TAGS[tag.name]).map(walk); // the Secondary Contact is filled from the manager's account
 }
 
 const emptyRow = children => Object.fromEntries((children || []).map(c => [c.name, c.type === 'loop' ? [] : '']));
@@ -289,11 +302,14 @@ function validate(schema, raw, grid, allowed, user = {}, storedUserSource = {}) 
   const seen = new Set();
   const fromStore = Object.entries(isObj(storedUserSource) ? storedUserSource : {}).map(([tag, field]) => ({ tag, field }));
   const userSource = [...fromStore, ...(Array.isArray(body.userSource) ? body.userSource : [])]
-    .filter(u => isObj(u) && byName[u.tag] && byName[u.tag].type !== 'loop' && USER_FIELDS.includes(u.field) && !seen.has(u.tag) && seen.add(u.tag))
+    .filter(u => isObj(u) && byName[u.tag] && byName[u.tag].type !== 'loop' && !MANAGER_TAGS[u.tag] && USER_FIELDS.includes(u.field) && !seen.has(u.tag) && seen.add(u.tag))
     .map(u => ({ tag: u.tag, field: u.field }));
   userSource.forEach(u => { values[u.tag] = clean(user[u.field]).trim(); });
   const userMissing = userSource.filter(u => !values[u.tag]);
   const fromUser = new Set(userSource.map(u => u.tag));
+  // the Secondary Contact: the user's Section Manager ('' when the user has none; not reported as missing, the rep may type one)
+  const manager = isObj(user.manager) ? user.manager : {};
+  schema.filter(t => MANAGER_TAGS[t.name] && t.type !== 'loop').forEach(t => { values[t.name] = clean(manager[MANAGER_TAGS[t.name]]).trim(); fromUser.add(t.name); });
 
   // A text tag with no value is missing. A loop with no rows is missing only when the agent said so or left the loop out
   // altogether: an explicit [] the agent did not complain about is intentional (e.g. no separate optional-items table).
@@ -353,4 +369,4 @@ function applyReference(schema, values, refNo, force = false, strict = false) {
   return out;
 }
 
-module.exports = { isReferenceTag, applyReference, GROUP_FLAG, USER_FIELDS, flattenTags, buildSchema, agentSchema, sanitize, validate, priceWarnings, rowWarnings, reconcileTwins, dropDuplicateRows, emptyRow, parseNumber };
+module.exports = { isReferenceTag, applyReference, GROUP_FLAG, USER_FIELDS, MANAGER_TAGS, PRODUCT_INVESTMENT_TAG, flattenTags, buildSchema, agentSchema, sanitize, validate, priceWarnings, rowWarnings, reconcileTwins, dropDuplicateRows, emptyRow, parseNumber };

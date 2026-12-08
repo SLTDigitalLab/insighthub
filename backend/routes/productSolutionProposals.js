@@ -10,6 +10,7 @@ const versionSvc = require('../services/proposalVersionService');
 const proposalStorage = require('../services/proposalStorageService');
 const refService = require('../services/refService');
 const logoSvc = require('../services/proposalLogoService');
+const diagramSvc = require('../services/diagramService');
 
 // /api/proposals/product-solution/* - ONE proposal from the Product + Solution template: the products the rep ticked + a quotation Excel
 // (see services/productSolutionService.js). Same sign-in check and same Excel upload as the solution routes (imported from there).
@@ -45,10 +46,10 @@ router.post('/extract', async (req, res) => {
   } catch (e) { send(res, e, 'extract'); }
 });
 
-router.post('/export', async (req, res) => {
+router.post('/export', solutionRouter.guardProposal, async (req, res) => {
   try {
     const format = req.body && req.body.format === 'pdf' ? 'pdf' : 'docx';
-    const { fields, templateId, companyName, id, logo } = req.body || {};
+    const { fields, templateId, companyName, id, logo, diagrams } = req.body || {};
     // The reference, the products and the picture settings (diagrams, logo) are the saved proposal's own, never what the request carries;
     // `logo` (a PNG / JPG data URL, '' = none) is the customer logo being edited on the screen: the preview shows it before it is saved
     const saved = id ? proposalStorage.getProposalById(String(id)) : null;
@@ -56,7 +57,8 @@ router.post('/export', async (req, res) => {
     const body = fields && typeof fields === 'object' && !Array.isArray(fields) ? { ...fields } : fields;
     if (body && typeof body === 'object') {
       delete body[renderSvc.META_KEY];
-      const meta = logoSvc.withLogo(saved && saved.fields && saved.fields[renderSvc.META_KEY], logo);
+      // `diagrams` (product id -> picture) = the per-product diagrams being changed on the screen (Phase 2 #12), shown before they are saved
+      const meta = await diagramSvc.withOverrides(logoSvc.withLogo(saved && saved.fields && saved.fields[renderSvc.META_KEY], logo), diagrams, saved ? ps.productIdsOf(saved) : []);
       if (logoSvc.hasKeys(meta)) body[renderSvc.META_KEY] = meta;
     }
     const { buffer } = await renderSvc.render({ templateId, fields: body, companyName, products: saved ? saved.products : [], format, refNo: ref });
@@ -68,7 +70,7 @@ router.post('/export', async (req, res) => {
   } catch (e) { send(res, e, 'export'); }
 });
 
-router.post('/:id/regenerate', async (req, res) => {
+router.post('/:id/regenerate', solutionRouter.guardProposal, async (req, res) => {
   try {
     const user = (req.body && req.body.user) || {};
     const result = await ps.regenerate(req.params.id, { ...user, email: user.email || req.userEmail });
@@ -77,7 +79,7 @@ router.post('/:id/regenerate', async (req, res) => {
   } catch (e) { send(res, e, 'regenerate'); }
 });
 
-router.get('/:id/source', (req, res) => {
+router.get('/:id/source', solutionRouter.guardProposal, (req, res) => {
   try {
     const { proposal } = ps.getProposal(req.params.id);
     const abs = docs.sourcePath(docs.keyOf(proposal));
@@ -91,13 +93,14 @@ router.get('/:id/source', (req, res) => {
   } catch (e) { send(res, e, 'source'); }
 });
 
-router.get('/:id', (req, res) => {
+router.get('/:id', solutionRouter.guardProposal, (req, res) => {
   try { res.json({ success: true, ...ps.getProposal(req.params.id) }); } catch (e) { send(res, e, 'get'); }
 });
 
-router.put('/:id/fields', (req, res) => {
+router.put('/:id/fields', solutionRouter.guardProposal, async (req, res) => {
   try {
-    const proposal = ps.saveFields(req.params.id, { fields: req.body && req.body.fields, companyName: req.body && req.body.companyName, logo: req.body && req.body.logo }, req.userEmail);
+    const { fields, companyName, logo, diagrams } = req.body || {};
+    const proposal = await ps.saveFields(req.params.id, { fields, companyName, logo, diagrams }, req.userEmail);
     versionSvc.storeVersionFiles(docs.keyOf(proposal), proposal.currentVersion);
     res.json({ success: true, proposal });
   } catch (e) { send(res, e, 'save'); }

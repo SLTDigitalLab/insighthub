@@ -66,7 +66,7 @@ const { docxToPdf } = require(path.join(COPY, 'services', 'pdfService'));
 const pdfParse = require(path.join(COPY, 'node_modules', 'pdf-parse'));
 const axios = require(path.join(COPY, 'node_modules', 'axios'));
 const drafts = require(path.join(COPY, 'services', 'templateDraftService'));
-require(path.join(COPY, 'services', 'userService')).inviteUser({ email: 'terms-test@example.com', name: 'Terms Test', section: 'REBM', subSection: 'WPE' });
+require(path.join(COPY, 'services', 'userService')).inviteUser({ email: 'terms-test@example.com', name: 'Terms Test', section: 'SME', subSection: 'WPE' });
 
 // The AI template mapper is replaced by a stand-in that finds nothing (the test templates are already tagged); the slots the
 // upload asked for are recorded so a test can see whether a terms tag was ever offered
@@ -74,7 +74,7 @@ let askedSlots = [];
 const realPost = axios.post.bind(axios);
 axios.post = async (url, body, ...rest) => {
   // the proposal workflow is stood in too: it builds the reference number (no AI text is needed here)
-  if (body && body.refRequest) return { data: { values: {}, refNo: `SLTM-REBM-WPE-${Math.floor(10000000 + Math.random() * 89999999)}` } };
+  if (body && body.refRequest) return { data: { values: {}, refNo: `SLTM-SME-WPE-${Math.floor(10000000 + Math.random() * 89999999)}` } };
   if (String(url).includes('template-mapper')) { askedSlots = (body.slots || []).map(s => s.key); return { data: { mappings: [] } }; }
   return realPost(url, body, ...rest);
 };

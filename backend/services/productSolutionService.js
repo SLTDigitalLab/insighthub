@@ -12,6 +12,7 @@ const draftSvc = require('./draftService');
 const { resolveRep, colomboDate } = draftSvc;
 const structured = require('./structuredTextService');
 const logoSvc = require('./proposalLogoService');
+const diagramSvc = require('./diagramService');
 const { wording } = require('../proposal/renderSettings');
 const { META_KEY } = require('./productSolutionRenderService');
 
@@ -112,19 +113,48 @@ async function productSections({ schema, products, productIds, customer, rep, va
     const role = structured.roleOf(tag.name);
     const own = values && values[tag.name];
     const ownText = structured.isStructured(own) ? structured.toPlainText(own) : clean(own);
-    if (role === 'about') out[tag.name] = { intro: clean(f.aboutDescription) || withoutProductText(ownText, products), items: recommended };
+    // the company description is no longer printed (Phase 2): only the recommended products
+    if (role === 'about') out[tag.name] = { intro: recommended.length ? '' : withoutProductText(ownText, products), items: recommended };
     else if (role === 'requirements') out[tag.name] = { intro: withoutProductText(ownText, products), items: selected };
   });
   return out;
 }
 
+// ---- The "Product Investment" table (the products' own prices) ----------------------------------------------------------------
+// Like the Product proposal: one row per selected product, its name in the first column and the prices left for the rep to type. The
+// quotation Excel never fills it (the Excel's items are the Solution BOQ). previous = the rows a saved proposal already has: on Regenerate a
+// product keeps the row (and prices) the rep typed. Returns null when the template has no such table.
+const INVESTMENT = schemaSvc.PRODUCT_INVESTMENT_TAG;
+const sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+function productInvestment(schema, products, previous) {
+  const tag = schema.find(t => t.name === INVESTMENT && t.type === 'loop');
+  const cols = tag ? (tag.children || []).filter(c => c.type !== 'loop') : [];
+  if (!cols.length) return null;
+  const nameCol = cols[0].name;
+  const before = (Array.isArray(previous) ? previous : []).filter(isObj);
+  return products.map(p => {
+    const kept = before.find(r => sameName(r[nameCol], p.name));
+    return { ...schemaSvc.emptyRow(tag.children), ...(kept || {}), [nameCol]: kept ? kept[nameCol] : p.name };
+  });
+}
+// the table is the backend's, so nothing the checks said about it (missing, row / price warnings, run disagreements) is shown
+const aboutInvestment = w => w && (w.tag === INVESTMENT || /^investment(\[|\.|$)/.test(String(w.path || '')));
+function withProductInvestment(result, schema, products, previous) {
+  const rows = productInvestment(schema, products, previous);
+  if (!rows) return result;
+  result.values = { ...result.values, [INVESTMENT]: rows };
+  result.missing = (result.missing || []).filter(n => n !== INVESTMENT);
+  result.warnings = (result.warnings || []).filter(w => !aboutInvestment(w));
+  return result;
+}
+
 // Asks the workflow (one or more parallel runs, voted) and checks the combined answer against the template's schema.
 // A run that fails is left out of the vote; only if every run fails is the error raised. Never raises because of the reference.
-async function runAgent({ grid, schema, rep, products, refNo, refRequest, today, template, runs = AGENT_RUNS }) {
+async function runAgent({ grid, schema, rep, products, refNo, refRequest, today, template, runs = AGENT_RUNS, previousInvestment }) {
   const payload = {
     mode: 'productSolution',
     grid,
-    schema: schemaSvc.agentSchema(schema),
+    schema: schemaSvc.agentSchema(schema).filter(t => t.name !== INVESTMENT),
     products,
     user: { name: rep.name, phone: rep.phone, email: rep.email, designation: rep.designation, division: rep.division },
     ...(refNo ? { refNo } : (refRequest ? { refRequest } : {})),
@@ -140,15 +170,16 @@ async function runAgent({ grid, schema, rep, products, refNo, refRequest, today,
   const voted = voteSvc.vote(good.map(r => r.raw), schema, grid);
   const refCandidates = good.map(r => clean(r.raw.refNo)).filter(Boolean);
   const workflowRef = ([...new Set(refCandidates)].sort((a, b) => refCandidates.filter(x => x === b).length - refCandidates.filter(x => x === a).length)[0]) || '';
-  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, workflowRef, today], rep, template && template.userSource);
+  const result = schemaSvc.validate(schema, voted.raw, grid, [rep.phone, rep.email, (rep.manager || {}).phone, (rep.manager || {}).email, workflowRef, today], rep, template && template.userSource);
   voted.disagreements.forEach(tag => result.warnings.push({ kind: 'row', path: tag, tag, row: null, column: null, value: '', reason: 'The runs of the AI agent disagreed on this table; please check its rows.' }));
+  withProductInvestment(result, schema, products, previousInvestment);
   if (template && template.id) store.mergeUserSource(template.id, result.userSource);
   const meta = { diagramTags: diagramTagsOf(schema, { diagramTags: good.flatMap(r => (Array.isArray(r.raw.diagramTags) ? r.raw.diagramTags : [])) }) };
   return { ...result, refNo: workflowRef, workflowMeta: meta, quotationRef: clean(good[0].raw.quotationRef) };
 }
 
 // Sheet -> grid -> workflow -> checked values. Shared by the first generation and by Regenerate.
-async function generate({ buffer, sheetName, user, productIds, refNo, template, customer }) {
+async function generate({ buffer, sheetName, user, productIds, refNo, template, customer, previousInvestment }) {
   const schema = schemaSvc.buildSchema(template.tags);
   const grid = grids.buildGrid(buffer, sheetName);
   if (!grid.cells.length) throw fail(422, `The sheet "${sheetName}" has no filled cells.`);
@@ -157,7 +188,7 @@ async function generate({ buffer, sheetName, user, productIds, refNo, template, 
   const rep = resolveRep(user);
   const section = refService.solutionSectionOf(rep.account);
   const result = await runAgent({
-    grid, schema, rep, products, template, today: colomboDate(),
+    grid, schema, rep, products, template, today: colomboDate(), previousInvestment,
     ...(refNo ? { refNo } : (section ? { refRequest: { type: 'productSolution', ...section } } : {})),
   });
   // the product parts of the proposal, as the Product flow writes them; the customer is the one the workflow read from the Excel
@@ -176,6 +207,7 @@ function finish(schema, result, ref, previousMeta = {}) {
   // No logo is looked up for the Excel customer: the logo tag stays empty (a proposal saved earlier keeps the logo it already had)
   if (previousMeta.leadLogo) meta.leadLogo = previousMeta.leadLogo;
   if (previousMeta.leadLogoSize) meta.leadLogoSize = previousMeta.leadLogoSize;
+  if (isObj(previousMeta.diagramOverrides)) meta.diagramOverrides = previousMeta.diagramOverrides; // Regenerate keeps the diagrams the rep changed
   return { ...values, [META_KEY]: meta };
 }
 
@@ -187,6 +219,15 @@ async function extract({ uploadId, sheetName, user, productIds }) {
   const { schema, grid, rep, products, result } = await generate({ buffer, sheetName, user, productIds, template });
   // The reference never stops a proposal: what the workflow built is used when it is valid; otherwise "SLTM-" / SLTM-<SEC>-<SUB>-SP (a warning is logged)
   let refNo = refService.resolveProductSolutionRef(rep.account, result.refNo);
+  // the part after "SP" must be a quotation reference the sheet really holds beside a Reference / PR label (no made-up reference)
+  {
+    const sp = refService.productSolutionFallbackRef(rep.account);
+    const tail = sp !== 'SLTM-' && refNo.startsWith(sp) ? refNo.slice(sp.length) : '';
+    if (tail && !refService.isQuotationRefInGrid(grid, tail)) {
+      console.warn(`[productSolution] the AI agent's quotation reference "${tail}" is not beside a Reference / PR label in the sheet; leaving it out`);
+      refNo = sp;
+    }
+  }
   // The workflow found no Excel reference (short form SLTM-<SEC>-<SUB>-SP): look for a plain "Reference" / "Ref No" label with a value in the sheet
   const shortForm = refService.productSolutionFallbackRef(rep.account);
   if (shortForm !== 'SLTM-' && refNo === shortForm) {
@@ -210,7 +251,7 @@ async function extract({ uploadId, sheetName, user, productIds }) {
   const stored = docs.saveSource(docs.keyOf(saved), buffer);
   const proposal = proposalStorage.updateProposal(saved.id, p => ({ ...p, solution: { ...p.solution, sourceFile: stored } }));
   solution.removePending(id);
-  return { proposal: docs.normalize(proposal), schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
+  return { proposal: docs.normalize(proposal), schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, diagramPlace: diagramPlaceOf(proposal, schema) };
 }
 
 function getProposal(id) {
@@ -218,8 +259,18 @@ function getProposal(id) {
   if (!proposal || proposal.proposalType !== 'productSolution') throw fail(404, 'Product + Solution proposal not found');
   const entry = (proposal.templateId && store.get(proposal.templateId)) || store.getActive(store.PS_TYPE);
   const schema = entry ? schemaSvc.buildSchema(entry.tags) : [];
-  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema) };
+  return { proposal, schema, logoPlace: !!(entry && Array.isArray(entry.logoPlaceholders) && entry.logoPlaceholders.length), logoField: logoSvc.logoFieldOf(entry, schema), diagramPlace: diagramPlaceOf(proposal, schema) };
 }
+
+// Where the products' network diagrams print (Phase 2 #12): the section of the first diagram tag the workflow named for this proposal,
+// so the edit screen shows "Change diagram" there. null = this proposal prints no diagrams (no diagram tag, or no products).
+function diagramPlaceOf(proposal, schema) {
+  const meta = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : {};
+  const names = Array.isArray(meta.diagramTags) ? meta.diagramTags.map(String) : [];
+  const tag = schema.find(t => names.includes(t.name));
+  return tag && (proposal.products || []).length ? { section: tag.section || '' } : null;
+}
+const productIdsOf = proposal => (proposal.products || []).map(p => (typeof p === 'object' ? p.id : p)).filter(Boolean);
 
 const ownRefOf = proposal => refService.sanitizeProductSolutionRef(proposal.refNo);
 
@@ -237,7 +288,7 @@ async function regenerate(id, user) {
   const ownRef = ownRefOf(proposal);
 
   // the workflow is told the saved reference, so it only echoes it (an empty / short one stays as it is)
-  const { schema, grid, result } = await generate({ buffer: fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName });
+  const { schema, grid, result } = await generate({ buffer: fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName, previousInvestment: proposal.fields && proposal.fields[INVESTMENT] });
   const previousMeta = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : {};
   const fields = finish(schema, result, ownRef, previousMeta);
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
@@ -248,17 +299,18 @@ async function regenerate(id, user) {
     templateVersion: template.version,
     solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: fields, notes: grid.notes, regeneratedAt: new Date().toISOString() },
   }), { reason: 'revision', userEmail: (user && user.email) || '', force: true });
-  return { proposal: revised && revised.proposal, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
+  return { proposal: revised && revised.proposal, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, diagramPlace: revised && revised.proposal ? diagramPlaceOf(revised.proposal, schema) : null };
 }
 
 // An edit from the editor. Only the template's tags are taken from the form; the picture meta stays as stored; the reference placeholder
 // keeps the proposal's own reference. A new version is created only when the content really changed (proposalStorage.reviseProposal).
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo (proposalLogoService.js)
-function saveFields(id, { fields, companyName, logo }, userEmail = '') {
+// diagrams: undefined = unchanged, else the whole map product id -> the rep's own diagram ({} = all back to the defaults; diagramService.withOverrides)
+async function saveFields(id, { fields, companyName, logo, diagrams }, userEmail = '') {
   const { proposal, schema } = getProposal(id);
   const stored = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : null;
   const values = schemaSvc.applyReference(schema, schemaSvc.sanitize(schema, fields), ownRefOf(proposal), false, true);
-  const meta = logoSvc.withLogo(stored, logo);
+  const meta = await diagramSvc.withOverrides(logoSvc.withLogo(stored, logo), diagrams, productIdsOf(proposal));
   if (logoSvc.hasKeys(meta)) values[META_KEY] = meta;
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
     ...p,
@@ -268,4 +320,4 @@ function saveFields(id, { fields, companyName, logo }, userEmail = '') {
   return revised && revised.proposal;
 }
 
-module.exports = { extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };
+module.exports = { productInvestment, productIdsOf, extract, regenerate, getProposal, saveFields, runAgent, productSections, activeTemplate, productsFor, AGENT_URL, AGENT_RUNS };

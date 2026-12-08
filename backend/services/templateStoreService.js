@@ -100,12 +100,28 @@ const hasLocations = t => Array.isArray(t.logoPlaceholders) && t.logoPlaceholder
 // Templates stored before template types existed are product templates (read-time only, nothing is rewritten)
 const PS_TYPE = 'productSolution'; // the combined Product + Solution template (its own single active version)
 const typeOf = t => (t && t.type === 'solution' ? 'solution' : (t && t.type === PS_TYPE ? PS_TYPE : 'product'));
+// Solution / Product + Solution versions stored before tags listed every heading they are used under (`sections`) get them from their
+// file, read once per version (the edit screen then shows such a field in each of its sections)
+const tagSectionsCache = new Map();
+const withTagSections = t => {
+  if (!t || t.type === 'product' || !Array.isArray(t.tags) || t.tags.some(x => Array.isArray(x.sections))) return t;
+  if (!tagSectionsCache.has(t.id)) {
+    let found = {};
+    try {
+      const file = fs.existsSync(fileOf(t.id)) ? fs.readFileSync(fileOf(t.id)) : null;
+      if (file) found = Object.fromEntries(require('./templateTagService').extractTags(file).tags.filter(x => Array.isArray(x.sections)).map(x => [x.name, x.sections]));
+    } catch (e) { console.warn(`[templates] could not read the sections of ${t.id}: ${e.message}`); }
+    tagSectionsCache.set(t.id, found);
+  }
+  const found = tagSectionsCache.get(t.id);
+  return Object.keys(found).length ? { ...t, tags: t.tags.map(x => (found[x.name] ? { ...x, sections: found[x.name] } : x)) } : t;
+};
 const withBindings = t => {
   if (!t) return t;
   let out = t.type === typeOf(t) ? t : { ...t, type: typeOf(t) };
   if (!out.bindings) out = { ...out, bindings: autoBind(out.tags) };
   if (!hasLocations(out)) { const file = fs.existsSync(fileOf(out.id)) ? fs.readFileSync(fileOf(out.id)) : null; out = { ...out, logoPlaceholders: file ? logoPlaceholdersOf(file) : [] }; }
-  return out;
+  return withTagSections(out);
 };
 
 // The Product + Solution template starts with the combined template shipped in backend/templates (as version 1, active). Only done for

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   FileText, Layers, ArrowLeft, Upload, FileSpreadsheet, RefreshCw, AlertCircle, AlertTriangle,
-  CheckCircle2, Download, Save, Plus, Trash2, RotateCcw, Info
+  CheckCircle2, Download, Save, Plus, Trash2, RotateCcw, Info, ChevronDown, ChevronRight
 } from 'lucide-react';
 import {
   getSolutionTemplate, uploadSolutionExcel, extractSolutionSheet, getSolutionProposal,
@@ -14,10 +14,12 @@ import ConfirmModal from '../components/ConfirmModal';
 import SolutionPdfPreview from '../components/SolutionPdfPreview';
 import StructuredTextEditor from '../components/StructuredTextEditor';
 import CustomerLogoField from '../components/CustomerLogoField';
-import { fieldLabel, userFieldPhrase } from '../utils/fieldLabels';
+import ProductDiagramsField from '../components/ProductDiagramsField';
+import SolutionDiagramField from '../components/SolutionDiagramField';
+import { fieldLabel, userFieldPhrase, LABEL_SETTINGS } from '../utils/fieldLabels';
 import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
-import { isFinalStatus } from '../utils/proposalSteps';
+import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
 import ViewOnlyBanner from '../components/ViewOnlyBanner';
 
 // What differs between the Solution page and the Product + Solution page: the API it talks to, a few words, and who may use it.
@@ -56,6 +58,12 @@ const plainFields = (f) => { const { __meta, ...rest } = f || {}; return rest; }
 const logoOf = (f) => (f && f.__meta && f.__meta.leadLogo) || '';
 // undefined = the logo is as stored, otherwise '' (removed) or the new data URL
 const logoChange = (f, p) => (logoOf(f) !== logoOf(p && p.fields) ? logoOf(f) : undefined);
+// the solution diagram (Solution proposal, under the BOQ) rides along the same way: fields.__meta.solutionDiagram, sent as `diagram`
+const diagramOf = (f) => (f && f.__meta && f.__meta.solutionDiagram) || '';
+const diagramChange = (f, p) => (diagramOf(f) !== diagramOf(p && p.fields) ? diagramOf(f) : undefined);
+// Product + Solution proposal: the products' network diagrams the rep changed (fields.__meta.diagramOverrides), sent as `diagrams` (the whole map)
+const overridesOf = (f) => (f && f.__meta && f.__meta.diagramOverrides) || {};
+const overridesChange = (f, p) => (JSON.stringify(overridesOf(f)) !== JSON.stringify(overridesOf(p && p.fields)) ? overridesOf(f) : undefined);
 // a text tag that holds a sentence or more gets a text box, not a one-line input
 const LONG_TEXT_NAME = /scope|summary|description|remarks?|notes?/i;
 const emptyRow = (children) => Object.fromEntries((children || []).map(c => [c.name, c.type === 'loop' ? [] : '']));
@@ -83,6 +91,60 @@ function saveBlob(blob, fileName) {
   setTimeout(() => window.URL.revokeObjectURL(url), 30000);
 }
 
+// ---- Form sections (Phase 2 #8) -------------------------------------------------------------------------------------------
+// The fields are grouped by the Word heading they sit under in the template (tag.section, read from the template's Heading-styled
+// paragraphs), so every template gets its own sections without a tag name written here. Fields before the first heading are the
+// cover and letter. Each section opens and closes like the product editor's sections.
+const COVER_TITLE = 'Cover & letter';
+const CLOSING_TITLE = 'Contact page'; // the last block when its heading is a sentence (the sign-off line before the contact details), not a title
+const decode = t => String(t || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+function sectionTitle(raw) {
+  const t = decode(raw).replace(/\s+/g, ' ').trim();
+  if (!t) return COVER_TITLE;
+  const cased = t === t.toUpperCase() ? t.charAt(0) + t.slice(1).toLowerCase() : t; // "PROPOSED SOLUTION" -> "Proposed solution"
+  return cased.length > 48 ? `${cased.slice(0, 46).trim()}…` : cased;
+}
+// consecutive tags with the same heading form one section, in template order. A tag the template uses under several headings
+// (tag.sections, e.g. the account manager's name in the letter and on the contact page) is also shown in each of those sections:
+// the same value, so typing in either box changes both places.
+function groupSections(schema) {
+  const out = [];
+  schema.forEach(tag => {
+    const key = decode(tag.section || '').trim();
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.tags.push(tag);
+    else out.push({ key, title: sectionTitle(key), tags: [tag] });
+  });
+  const order = new Map(schema.map((t, i) => [t, i]));
+  schema.forEach(tag => {
+    const home = decode(tag.section || '').trim();
+    (Array.isArray(tag.sections) ? tag.sections : []).map(x => decode(x).trim()).filter(k => k !== home).forEach(k => {
+      const sec = out.find(x => x.key === k);
+      if (sec && !sec.tags.includes(tag)) sec.tags = [...sec.tags, tag].sort((x, y) => order.get(x) - order.get(y));
+    });
+  });
+  const end = out[out.length - 1];
+  if (end && out.length > 1 && /[.!?]$/.test(end.key)) end.title = CLOSING_TITLE;
+  return out;
+}
+// price / check warnings that belong to a section's fields (warn keys are paths such as rows[2].price)
+const warningsIn = (tags, warn) => Object.keys(warn || {}).filter(k => tags.some(t => k === t.name || k.startsWith(`${t.name}[`) || k.startsWith(`${t.name}.`))).length;
+
+const sectionBox = { border: BORDER, borderRadius: 12, padding: 8, marginBottom: 10, background: '#fff' };
+const sectionToggle = { display: 'flex', alignItems: 'center', gap: 8, width: '100%', border: 'none', background: 'transparent', padding: 6, fontWeight: 600, fontSize: '0.92rem', cursor: 'pointer', color: 'var(--text-main, #0f172a)', textAlign: 'left' };
+function FormSection({ title, warnings = 0, open, onToggle, children }) {
+  return (
+    <div style={sectionBox}>
+      <button type="button" style={sectionToggle} onClick={onToggle} aria-expanded={open}>
+        {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+        <span style={{ flex: 1 }}>{title}</span>
+        {warnings > 0 && <span title={`${warnings} field${warnings > 1 ? 's' : ''} to check`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: '0.72rem', fontWeight: 700, color: '#b45309', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 999, padding: '1px 8px' }}><AlertTriangle size={12} /> {warnings}</span>}
+      </button>
+      {open && <div style={{ padding: '4px 6px 6px' }}>{children}</div>}
+    </div>
+  );
+}
+
 // ---- Dynamic form -----------------------------------------------------------------------------------------------------------
 // prefix + tag name = the path string the server uses for price warnings, e.g. rows[2].price
 // above: something that belongs to this tag's section (the customer logo), drawn at the top of it
@@ -93,7 +155,7 @@ function TagField({ tag, value, path, prefix, onChange, warn, placeholder, above
   }
   if (tag.editor === 'structured') {
     // the "about" / "requirements" blocks: an introduction + items the user can add, remove and move; plain text, never XML
-    return <StructuredTextEditor label={label(tag.name)} value={value} warn={warn[key]} onChange={next => onChange(path, next, key)} itemName="product" extra={above} removable={tag.role === 'about'} />;
+    return <StructuredTextEditor label={label(tag.name)} value={value} warn={warn[key]} onChange={next => onChange(path, next, key)} itemName="product" extra={above} removable={tag.role === 'about'} hideIntroWithItems={tag.role === 'about'} />;
   }
   const w = warn[key];
   if (above) return <div>{above}<TagField tag={tag} value={value} path={path} prefix={prefix} onChange={onChange} warn={warn} placeholder={placeholder} /></div>;
@@ -121,6 +183,7 @@ function LoopTable({ tag, rows, path, prefix, onChange, warn }) {
   return (
     <div style={{ marginBottom: 18 }}>
       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>{label(tag.name)}</div>
+      {LABEL_SETTINGS.hints[tag.name] && <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: -2, marginBottom: 6 }}>{LABEL_SETTINGS.hints[tag.name]}</div>}
       {warn[`${prefix}${tag.name}`] && <div style={{ fontSize: '0.78rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 6 }}>{warn[`${prefix}${tag.name}`]}</div>}
       <div style={{ overflowX: 'auto', border: BORDER, borderRadius: 8 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
@@ -202,8 +265,10 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [closedSections, setClosedSections] = useState({}); // section index -> true when collapsed (all open at first)
   const [logoPlace, setLogoPlace] = useState(true);  // the template has a {%client_logo} place
   const [logoField, setLogoField] = useState('');    // the tag whose section the logo place is in (the upload is shown in that section); '' = stands alone
+  const [diagramPlace, setDiagramPlace] = useState(null); // { section } of the diagram place (Solution: {@solutionDiagram}; Product + Solution: the products' diagrams); null = none
 
   useEffect(() => {
     const email = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
@@ -229,12 +294,12 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
           const d = await flow.api.get(refParam, userEmail);
           if (cancelled) return;
           const sol = d.proposal.solution || {};
-          setLogoPlace(d.logoPlace !== false); setLogoField(d.logoField || '');
+          setLogoPlace(d.logoPlace !== false); setLogoField(d.logoField || ''); setDiagramPlace(d.diagramPlace || null);
           showEdit(d.proposal, d.schema, sol.missing, sol.warnings, sol.userMissing);
         } else {
           const t = await flow.api.getTemplate(userEmail);
           if (cancelled) return;
-          setTpl(t); setLogoPlace(t.logoPlace !== false); setLogoField(t.logoField || ''); setStep('upload');
+          setTpl(t); setLogoPlace(t.logoPlace !== false); setLogoField(t.logoField || ''); setDiagramPlace(t.diagramPlace || null); setStep('upload');
         }
       } catch (err) {
         if (cancelled) return;
@@ -274,6 +339,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     setError(null); setStep('working');
     try {
       const d = await flow.api.extract(upload.uploadId, sheet, { name: userName, email: userEmail }, userEmail, selection || {});
+      if (d.diagramPlace !== undefined) setDiagramPlace(d.diagramPlace); // Product + Solution: where its products' diagrams print
       showEdit(d.proposal, d.schema, d.missing, d.warnings, d.userMissing);
       setSearchParams({ ref: d.proposal.id }, { replace: true });
     } catch (err) {
@@ -293,8 +359,11 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   };
 
   const save = async () => {
-    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal));
+    const pictures = flow.templateType === 'productSolution' ? overridesChange(fields, proposal) : diagramChange(fields, proposal);
+    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal), pictures);
     setProposal(d.proposal); setDirty(false);
+    // the pictures as the server stored them (an SVG / WebP diagram is kept as PNG), so they are not sent again with the next save
+    if (d.proposal && d.proposal.fields) setFields(prev => ({ ...prev, __meta: d.proposal.fields.__meta }));
     return d.proposal;
   };
 
@@ -306,7 +375,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const doExport = async (format) => {
     setBusy(true); setNotice({ ok: true, text: `Preparing ${format.toUpperCase()}...` });
     try {
-      if (isFinalStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
+      if (!isEditableStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
         const { blob, fileName } = await downloadProposalStepFile(proposal.id, format, undefined, userEmail);
         saveBlob(blob, fileName);
         setNotice({ ok: true, text: `${format.toUpperCase()} downloaded.` });
@@ -326,6 +395,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     setConfirmRegen(false); setBusy(true); setNotice({ ok: true, text: 'Running the AI agent again...' });
     try {
       const d = await flow.api.regenerate(proposal.id, { name: userName, email: userEmail }, userEmail);
+      if (d.diagramPlace !== undefined) setDiagramPlace(d.diagramPlace); // Product + Solution: where its products' diagrams print
       showEdit(d.proposal, d.schema, d.missing, d.warnings, d.userMissing);
       setNotice({ ok: true, text: 'Regenerated from the original Excel.' });
     } catch (err) { setNotice({ ok: false, text: await errorText(err) }); } finally { setBusy(false); }
@@ -423,15 +493,30 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     // a template without such a section, or without a logo place at all, gets it on its own at the top of the fields
     // (when the rep removed that section the logo box stands alone at the top instead, so the logo can still be set)
     const logoInSection = schema.some(t => t.name === logoField && t.type !== 'loop') && !(fields[logoField] && fields[logoField].removed === true);
+    const sections = groupSections(schema);
     const hideLogo = flow.templateType === 'solution'; // the Solution proposal has no customer logo box (Product + Solution keeps it)
     const logoNode = (inSection) => hideLogo ? null : (
       <CustomerLogoField logo={logoOf(fields)} place={logoPlace} inSection={inSection}
         onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), leadLogo: url } })); setDirty(true); }} />
     );
-    const viewOnly = isFinalStatus(proposal.status); // Confirmed / Completed: opened from the archive with View
+    // Solution proposal only: the diagram upload sits at the bottom of the section that holds the template's {@solutionDiagram} place
+    // ("Proposed solution", under the BOQ). A template without that place shows the card in "Proposed solution" with a note instead.
+    // Product + Solution (Phase 2 #12): "Change diagram" for each product sits in the section where the products' diagrams print
+    const isPs = flow.templateType === 'productSolution';
+    const diagramKey = isPs ? (diagramPlace ? decode(diagramPlace.section || '').trim() : null)
+      : flow.templateType !== 'solution' ? null
+      : (diagramPlace ? decode(diagramPlace.section || '').trim() : ((sections.find(s => /proposed solution/i.test(s.key)) || {}).key ?? null));
+    const diagramNode = isPs ? (
+      <ProductDiagramsField products={proposal.products || []} overrides={overridesOf(fields)}
+        onChange={map => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), diagramOverrides: map } })); setDirty(true); }} />
+    ) : (
+      <SolutionDiagramField diagram={diagramOf(fields)} place={!!diagramPlace}
+        onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), solutionDiagram: url } })); setDirty(true); }} />
+    );
+    const viewOnly = !isEditableStatus(proposal.status); // only Draft / Revised can be edited; the rest is opened from the archive with View
     body = (
       <div>
-        {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.refNo || proposal.id)}`)} />}
+        {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.id)}`)} />}
         {/* Narrow screens: switch between the form and the preview, as on the product screen */}
         <div className="proposal-mobile-tab-toggle">
           {[['editor', 'Edit Form'], ['preview', 'Live Preview']].map(([k, text]) => (
@@ -462,16 +547,29 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                 {notice.ok ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />} {notice.text}
               </div>
             )}
-            <div style={{ ...card, padding: 16 }}>
-              {!hideLogo && !logoInSection && logoNode(false)}
-              {schema.map(tag => (
-                <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
-                  above={logoInSection && tag.name === logoField ? logoNode(true) : null} />
-              ))}
-              <div style={{ marginTop: 8, paddingTop: 14, borderTop: BORDER }}>
-                <button onClick={startOver} style={ghostBtn}>{flow.startAnother}</button>
+            {!hideLogo && !logoInSection && <div style={{ ...card, padding: 16, marginBottom: 10 }}>{logoNode(false)}</div>}
+            </fieldset>
+            {/* the section toggles stay usable in view-only mode, so they sit outside the disabled fieldsets */}
+            {sections.length > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginBottom: 8 }}>
+                <button type="button" onClick={() => setClosedSections({})} style={{ ...ghostBtn, padding: '4px 10px', fontSize: '0.78rem' }}>Expand all</button>
+                <button type="button" onClick={() => setClosedSections(Object.fromEntries(sections.map((x, i) => [i, true])))} style={{ ...ghostBtn, padding: '4px 10px', fontSize: '0.78rem' }}>Collapse all</button>
               </div>
-            </div>
+            )}
+            {sections.map((sec, i) => (
+              <FormSection key={`${i}-${sec.key}`} title={sec.title} warnings={warningsIn(sec.tags, warn)} open={!closedSections[i]}
+                onToggle={() => setClosedSections(c => ({ ...c, [i]: !c[i] }))}>
+                <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+                  {sec.tags.map(tag => (
+                    <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
+                      above={logoInSection && tag.name === logoField && decode(tag.section || '').trim() === sec.key ? logoNode(true) : null} />
+                  ))}
+                  {diagramKey !== null && sec.key === diagramKey && sections.findIndex(s => s.key === diagramKey) === i && diagramNode}
+                </fieldset>
+              </FormSection>
+            ))}
+            <fieldset disabled={viewOnly} style={{ border: 0, margin: '4px 0 0', padding: 0, minWidth: 0 }}>
+              <button onClick={startOver} style={ghostBtn}>{flow.startAnother}</button>
             </fieldset>
           </div>
           <ConfirmModal
@@ -489,14 +587,16 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
             <SolutionPdfPreview
               fields={fields}
               trigger={previewTrigger}
-              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal) }, userEmail)}
+              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal), diagram: diagramChange(fields, proposal), diagrams: overridesChange(fields, proposal) }, userEmail)}
               actions={(
                 <>
-                  {!isFinalStatus(proposal.status) && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
-                  <button onClick={() => doExport('docx')} disabled={busy} style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0' }}><Download size={14} /> Word</button>
+                  {!viewOnly && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
+                  <button onClick={() => doExport('docx')} disabled={busy || wordBlockedFor(proposal.status)}
+                    title={wordBlockedFor(proposal.status) ? 'Word download is not available for Confirmed / Completed proposals' : undefined}
+                    style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0', ...(wordBlockedFor(proposal.status) ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}><Download size={14} /> Word</button>
                   <button onClick={() => doExport('pdf')} disabled={busy} style={{ ...actionBtn, background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }}><Download size={14} /> PDF</button>
                   <button onClick={doSource} style={actionBtn}><FileSpreadsheet size={14} /> Original Excel</button>
-                  {!isFinalStatus(proposal.status) && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
+                  {!viewOnly && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
                 </>
               )}
             />

@@ -134,27 +134,27 @@ export const sendResultsEmail = async (emailData) => {
  * Search History APIs
  */
 export const saveSearchHistory = async (payload) => {
-  const response = await axios.post('/api/search-history/save', payload, { timeout: 15000 });
+  const response = await axios.post('/api/search-history/save', payload, { timeout: 60000 });
   return response.data;
 };
 
 export const fetchUserSearchHistory = async (email) => {
-  const response = await axios.get(`/api/search-history?email=${encodeURIComponent(email || 'guest')}`, { timeout: 15000 });
+  const response = await axios.get(`/api/search-history?email=${encodeURIComponent(email || 'guest')}`, { timeout: 60000 });
   return response.data;
 };
 
 export const fetchSearchHistoryDetails = async (id, email) => {
-  const response = await axios.get(`/api/search-history/${id}?email=${encodeURIComponent(email || 'guest')}`, { timeout: 15000 });
+  const response = await axios.get(`/api/search-history/${id}?email=${encodeURIComponent(email || 'guest')}`, { timeout: 60000 });
   return response.data;
 };
 
 export const deleteSearchHistoryItem = async (id, email) => {
-  const response = await axios.delete(`/api/search-history/${id}?email=${encodeURIComponent(email || 'guest')}`, { timeout: 15000 });
+  const response = await axios.delete(`/api/search-history/${id}?email=${encodeURIComponent(email || 'guest')}`, { timeout: 60000 });
   return response.data;
 };
 
 export const clearAllSearchHistory = async (email) => {
-  const response = await axios.delete(`/api/search-history?email=${encodeURIComponent(email || 'guest')}`, { timeout: 15000 });
+  const response = await axios.delete(`/api/search-history?email=${encodeURIComponent(email || 'guest')}`, { timeout: 60000 });
   return response.data;
 };
 
@@ -166,7 +166,7 @@ const proposalUrl = (refNo) => `/api/proposals/${encodeURIComponent(refNo)}`;
 
 // Ordered (oldest -> newest) status history, each entry with its documents
 export const getProposalHistory = async (refNo, email) => {
-  const response = await axios.get(`${proposalUrl(refNo)}/history`, { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(`${proposalUrl(refNo)}/history`, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
@@ -196,7 +196,7 @@ export const downloadProposalDocument = async (refNo, docId, email) => {
 
 // One version: { versionNumber, isCurrent, snapshotAvailable, snapshot: { fields, ... } | null, events: [...] }
 export const getProposalVersion = async (refNo, versionNumber, email) => {
-  const response = await axios.get(`${proposalUrl(refNo)}/versions/${encodeURIComponent(versionNumber)}`, { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(`${proposalUrl(refNo)}/versions/${encodeURIComponent(versionNumber)}`, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
@@ -226,7 +226,7 @@ export const saveProposalFields = async (refNo, fields, email) => {
 const solutionUrl = (path) => `/api/proposals/solution${path}`;
 
 export const getSolutionTemplate = async (email) => {
-  const response = await axios.get(solutionUrl('/template'), { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(solutionUrl('/template'), { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
@@ -243,19 +243,20 @@ export const extractSolutionSheet = async (uploadId, sheetName, user, email) => 
 };
 
 export const getSolutionProposal = async (refNo, email) => {
-  const response = await axios.get(solutionUrl(`/${encodeURIComponent(refNo)}`), { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(solutionUrl(`/${encodeURIComponent(refNo)}`), { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo
-export const saveSolutionFields = async (refNo, fields, companyName, email, logo) => {
-  const response = await axios.put(solutionUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo }, { headers: proposalAuth(email), timeout: 30000 });
+// diagram: the same for the solution diagram under the BOQ (a PNG / JPG / SVG / WebP data URL)
+export const saveSolutionFields = async (refNo, fields, companyName, email, logo, diagram) => {
+  const response = await axios.put(solutionUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagram }, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // Returns a Blob (Word or PDF)
-export const exportSolutionProposal = async ({ fields, templateId, companyName, format, id, logo }, email) => {
-  const response = await axios.post(solutionUrl('/export'), { fields, templateId, companyName, format, id, logo }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
+export const exportSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagram }, email) => {
+  const response = await axios.post(solutionUrl('/export'), { fields, templateId, companyName, format, id, logo, diagram }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
   return response.data;
 };
 
@@ -276,7 +277,7 @@ export const downloadSolutionSource = async (refNo, email) => {
 const psUrl = (path) => `/api/proposals/product-solution${path}`;
 
 export const getProductSolutionTemplate = async (email) => {
-  const response = await axios.get(psUrl('/template'), { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(psUrl('/template'), { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
@@ -294,18 +295,19 @@ export const extractProductSolution = async (uploadId, sheetName, user, email, s
 };
 
 export const getProductSolutionProposal = async (refNo, email) => {
-  const response = await axios.get(psUrl(`/${encodeURIComponent(refNo)}`), { headers: proposalAuth(email), timeout: 15000 });
+  const response = await axios.get(psUrl(`/${encodeURIComponent(refNo)}`), { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
-export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo) => {
-  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo }, { headers: proposalAuth(email), timeout: 30000 });
+// diagrams: undefined = unchanged, else product id -> the rep's own network diagram for this proposal ({} = all back to the defaults)
+export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo, diagrams) => {
+  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagrams }, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // Returns a Blob (Word or PDF)
-export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo }, email) => {
-  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
+export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagrams }, email) => {
+  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo, diagrams }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
   return response.data;
 };
 

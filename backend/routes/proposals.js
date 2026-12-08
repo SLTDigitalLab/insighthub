@@ -197,7 +197,8 @@ router.get('/search', async (req, res) => {
 
 router.get('/products', (req, res) => {
   res.json({
-    products: PRODUCTS.map(({ id, name, pillar, description, features }) => ({ id, name, pillar, description, features })),
+    // service: so the editor can find a product's row in the solution components table when the product is removed
+    products: PRODUCTS.map(({ id, name, pillar, description, features, service }) => ({ id, name, pillar, description, features, service })),
     suggested: [], // no built-in category -> product suggestions; the full catalogue is shown
   });
 });
@@ -208,6 +209,7 @@ router.post('/generate', async (req, res) => {
     const { business, productIds, user, agentContext } = req.body || {};
     const { fields, refFromSection, notes, aiError } = await draftService.generate({ business, productIds, user, agentContext });
     const active = store.getActive();
+    let proposalId = ''; // the stored proposal, so the editor can save later edits to it
     try {
       const saved = proposalStorage.saveProposal({
         refNo: fields.refNo,
@@ -219,14 +221,26 @@ router.post('/generate', async (req, res) => {
         user: user || {},
         products: (productIds || []).map(id => PRODUCT_BY_ID[id]).filter(Boolean).map(({ id, name }) => ({ id, name })),
       });
+      proposalId = saved.id;
       versionSvc.storeVersionFiles(saved.id, 1); // v1's Word file, stored in the background
     } catch (saveErr) {
       console.warn('[proposals/generate] Failed to persist proposal history:', saveErr.message);
     }
-    res.json({ fields, refFromSection, notes, sources: { aiWorkflow: !aiError }, ...(aiError ? { aiError } : {}) });
+    res.json({ fields, refFromSection, notes, ...(proposalId ? { proposalId } : {}), sources: { aiWorkflow: !aiError }, ...(aiError ? { aiError } : {}) });
   } catch (err) {
     console.error('[proposals/generate]', err.message);
     res.status(err.status || 500).json({ error: err.message || 'Failed to build proposal' });
+  }
+});
+
+// A product added in the editor after the proposal was made: its new rows for Proposed solution, the solution components,
+// Your investment and Terms and conditions (draftService.productRows). Nothing is saved; the editor's Save changes does that.
+router.post('/product-rows', (req, res) => {
+  try {
+    const { business, productId } = req.body || {};
+    res.json(draftService.productRows({ business, productId }));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message || 'Could not add the product' });
   }
 });
 
@@ -271,10 +285,11 @@ router.post('/export', async (req, res) => {
 // ============================================================
 // SAVED PROPOSALS HISTORY ENDPOINTS
 // ============================================================
-router.get('/saved', (req, res) => {
+router.get('/saved', requireUser, (req, res) => {
   try {
-    // The list carries the current content only; every version's snapshot is fetched on demand (GET /:refNo/versions/:n)
-    const list = proposalStorage.getAllProposals().map(p => ({ ...p, versions: versionSummaries(p) }));
+    // The list carries the current content only; every version's snapshot is fetched on demand (GET /:refNo/versions/:n).
+    // Only the proposals the caller may see: admins all, a Section Manager their own + their account managers', everyone else their own
+    const list = proposalStorage.getAllProposals().filter(p => userService.canSeeProposal(req.viewer, p)).map(p => ({ ...p, versions: versionSummaries(p) }));
     res.json({ success: true, count: list.length, proposals: list });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -284,6 +299,8 @@ router.get('/saved', (req, res) => {
 router.delete('/saved/:id', requireUser, (req, res) => { // requireUser: the caller must be a known, approved user
   // Only admins and Section Managers may delete (the UI hides the button for everyone else; this stops direct API calls)
   if (!userService.canDeleteProposals(req.userRole, req.userDesignation)) return res.status(403).json({ error: 'Only admins and section managers can delete proposals' });
+  const target = proposalStorage.getProposalById(req.params.id);
+  if (target && !userService.canSeeProposal(req.viewer, target)) return res.status(403).json({ error: 'You can only delete proposals you can see' });
   try {
     proposalStorage.deleteProposal(req.params.id);
     res.json({ success: true, message: 'Proposal removed from system' });
@@ -336,6 +353,7 @@ function requireUser(req, res, next) {
   const verified = userService.verifyAccess(email);
   if (!verified || !verified.approved) return res.status(403).json({ error: 'Access not approved' });
   req.userEmail = email;
+  req.viewer = verified; // who is asking: decides which proposals they may see (userService.canSeeProposal)
   req.userRole = verified.role; // used by the delete permission check
   req.userDesignation = verified.user && verified.user.designation;
   next();
@@ -350,6 +368,7 @@ const singleUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 function resolveDocRequest(req, res, next) {
   const proposal = proposalStorage.getProposalById(req.params.refNo);
   if (!proposal) return res.status(404).json({ error: 'Proposal not found' });
+  if (!userService.canSeeProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You do not have access to this proposal' });
   req.proposal = proposal;
   req.proposalKey = proposalDocs.keyOf(proposal); // storage key: the reference when it is a safe folder name, otherwise the id
   // Changes need the version model; reading (GET) works on old-format records too, in memory
@@ -502,7 +521,7 @@ router.post('/:refNo/status', requireUser, resolveDocRequest, (req, res) => {
 router.post('/:refNo/history/:historyId/documents/:docType', requireUser, resolveDocRequest, (req, res) => {
   const entry = req.proposal.statusHistory.find(h => h.id === req.params.historyId);
   if (!entry) return res.status(404).json({ error: 'History entry not found' });
-  if (entry.status === 'Completed') return res.status(409).json({ error: 'A Completed proposal is final: documents can only be attached while saving the Completed status.' });
+  // a Completed proposal is final, but its documents (UAT, agreement) can still be added or replaced on its Completed step
   if (!(proposalDocs.STATUS_DOC_TYPES[entry.status] || []).includes(req.params.docType)) {
     return res.status(400).json({ error: `${req.params.docType} documents are not accepted for status ${entry.status}` });
   }

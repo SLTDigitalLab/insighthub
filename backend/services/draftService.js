@@ -38,6 +38,8 @@ function resolveRep(sent = {}) {
     email,
     division: clean(sent.division) || clean(account.department) || clean(account.rebmArea),
     account,
+    // the user's Section Manager (Secondary Contact, Phase 2 #4): { name, designation, phone, email, division }, '' each when none
+    manager: userService.managerContact(found && found.status === 'approved' ? found : null),
   };
 }
 
@@ -90,6 +92,7 @@ function resolveSource(source, ctx, product) {
     case 'refNo': return ctx.refNo;
     case 'today': return ctx.today;
     case 'rep.name': case 'rep.designation': case 'rep.phone': case 'rep.email': case 'rep.division': return ctx.rep[source.slice(4)];
+    case 'manager.name': case 'manager.designation': case 'manager.phone': case 'manager.email': case 'manager.division': return ctx.rep.manager[source.slice(8)];
     case 'company.name': return clean(ctx.business.name);
     case 'company.address': return clean(ctx.business.address);
     case 'company.logo': return logoOf(ctx.business);
@@ -194,4 +197,17 @@ async function generate({ business, productIds, user, agentContext }) {
   return { fields, refFromSection: !!refNo, notes, ...(aiError ? { aiError } : {}) };
 }
 
-module.exports = { generate, colomboDate, resolveRep, productText };
+// A product added in the editor after the proposal was made (Proposed solution > Add product): one new row for every table that
+// has a row per selected product (requirements, solution components, investment, product terms), filled exactly as Generate fills
+// them. Nothing is saved here. Returns { rows: { <field key>: row } }. Throws { status, message } for an unknown product.
+function productRows({ business, productId }) {
+  const product = PRODUCT_BY_ID[productId];
+  if (!product) throw Object.assign(new Error('Unknown product'), { status: 400 });
+  const biz = business && typeof business === 'object' ? business : {};
+  const ctx = { business: biz, products: [product], address: splitAddress(biz.address) };
+  const rows = {};
+  FIELDS.filter(f => f.type === 'table' && f.rowsFrom === 'products' && f.owner !== 'ai').forEach(f => { rows[f.key] = rowFor(f, ctx, product); });
+  return { rows };
+}
+
+module.exports = { generate, productRows, colomboDate, resolveRep, productText };

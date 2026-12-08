@@ -44,23 +44,57 @@ function cleanQuotationRef(raw) {
   return v;
 }
 
-// Safety net for when the AI agent returned no quotation reference: the VALUE next to a label cell that is only "Reference", "Ref No",
-// "Quotation No" ... (cell to the right, else the cell below). A bare "PR:" label is not looked at: the agent already handles it, and an
-// empty "PR:" cell must not hide a filled "Reference :" row. "" when nothing usable is found.
+// Safety net for when the AI agent returned no quotation reference: the VALUE in the cell straight to the right of a label cell that is
+// only "Reference", "Ref No", "Quotation No" ... (after the label's merged range when the label spans several columns). Only the same
+// row is read: an empty value cell means the sheet has no reference, and the cell below (the next row's label, e.g. "Customer
+// Location:") is never taken. A cell that is itself a label ("Something:") is not a value either. A bare "PR:" label is not looked at:
+// the agent already handles it, and an empty "PR:" cell must not hide a filled "Reference :" row. "" when nothing usable is found.
 const REF_LABEL_CELL = /^\s*(?:quotation|quote|proposal)?\s*ref(?:erence)?\.?\s*(?:no\.?|number|num\.?|#)?\s*[:#.\-]*\s*$/i;
+const LABEL_LIKE = /[:#]\s*$/; // "Customer Location:", "PR:", "Date :" - a label, not a value
 function findQuotationRefInGrid(grid) {
   const cells = (grid && grid.cells) || [];
+  const merges = (grid && grid.merges) || [];
   const at = (row, col) => cells.find(c => c.row === row && c.col === col);
+  // last column of the merged range that starts at this cell (its own column when it is not merged)
+  const endCol = c => { const m = merges.find(x => x.startRow <= c.row && c.row <= x.endRow && x.startCol === c.col); return m ? m.endCol : c.col; };
   for (const c of cells) {
     if (typeof c.value !== 'string' || !REF_LABEL_CELL.test(c.value)) continue;
-    for (const n of [at(c.row, c.col + 1), at(c.row + 1, c.col)]) {
-      if (!n || n.value === '' || n.value == null) continue;
-      const q = cleanQuotationRef(n.value);
-      if (q) return q;
-    }
+    const n = at(c.row, endCol(c) + 1);
+    if (!n || n.value === '' || n.value == null) continue;
+    if (typeof n.value === 'string' && LABEL_LIKE.test(n.value)) continue;
+    const q = cleanQuotationRef(n.value);
+    if (q) return q;
   }
   return '';
 }
+
+// Check on the AI agent's answer (Phase 2 #13): the quotation reference it returned is used only when the sheet really holds it - as the
+// value beside a "Reference" / "Ref No" / "Quotation No" / "PR" label (the cell straight to the right, after the label's merged range),
+// or in one cell together with such a label ("PR: 2026/045"). Anything else (another label such as "Customer Location", the customer
+// name, a made-up number) is dropped, so the reference keeps its short form. Compared after cleaning, case ignored.
+const PR_LABEL_CELL = /^\s*p\.?\s*r\.?\s*(?:no\.?|number|num\.?|#)?\s*[:#.\-]*\s*$/i;
+const LABEL_WITH_VALUE = /^\s*(?:quotation|quote|proposal)?\s*(?:ref(?:erence)?|p\.?r)\.?\s*(?:no\.?|number|num\.?|#)?\s*[:#\-]\s*\S/i;
+function quotationRefsInGrid(grid) {
+  const cells = (grid && grid.cells) || [];
+  const merges = (grid && grid.merges) || [];
+  const at = (row, col) => cells.find(c => c.row === row && c.col === col);
+  const endCol = c => { const m = merges.find(x => x.startRow <= c.row && c.row <= x.endRow && x.startCol === c.col); return m ? m.endCol : c.col; };
+  const found = new Set();
+  const keep = v => { const q = cleanQuotationRef(v); if (q) found.add(q.toUpperCase()); };
+  for (const c of cells) {
+    if (typeof c.value !== 'string') continue;
+    if (REF_LABEL_CELL.test(c.value) || PR_LABEL_CELL.test(c.value)) {
+      const n = at(c.row, endCol(c) + 1);
+      if (n && n.value !== '' && n.value != null && !(typeof n.value === 'string' && LABEL_LIKE.test(n.value))) keep(n.value);
+    } else if (LABEL_WITH_VALUE.test(c.value)) keep(c.value);
+  }
+  return found;
+}
+// true when the (raw or cleaned) quotation reference is one the sheet holds beside a reference label
+const isQuotationRefInGrid = (grid, quotationRef) => {
+  const q = cleanQuotationRef(quotationRef);
+  return !!q && quotationRefsInGrid(grid).has(q.toUpperCase());
+};
 
 // { section, subSection } of the account exactly as stored (upper case, letters and digits only); null when either is missing.
 // No testing fallback here: a user without them gets a proposal with no reference.
@@ -171,4 +205,4 @@ function resolveProductSolutionRef(account, workflowRef) {
   return fallback;
 }
 
-module.exports = { PS_REF_PATTERN, sanitizeProductSolutionRef, productSolutionFallbackRef, isFullProductSolutionRef, resolveProductSolutionRef, PRODUCT_REF_PATTERN, BARE_PRODUCT_REF, randomEightDigits, buildProductRef, safeProductRef, isValid, find, fail, REF_PATTERN, SOLUTION_REF_PATTERN, sanitizeSolutionRef, cleanQuotationRef, findQuotationRefInGrid, solutionSectionOf, buildSolutionRef, safeSolutionRef };
+module.exports = { PS_REF_PATTERN, sanitizeProductSolutionRef, productSolutionFallbackRef, isFullProductSolutionRef, resolveProductSolutionRef, PRODUCT_REF_PATTERN, BARE_PRODUCT_REF, randomEightDigits, buildProductRef, safeProductRef, isValid, find, fail, REF_PATTERN, SOLUTION_REF_PATTERN, sanitizeSolutionRef, cleanQuotationRef, findQuotationRefInGrid, quotationRefsInGrid, isQuotationRefInGrid, solutionSectionOf, buildSolutionRef, safeSolutionRef };
