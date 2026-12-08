@@ -12,6 +12,8 @@ const { PRODUCT_BY_ID } = require('./productCatalog');
 const { files } = require('../proposal/renderSettings');
 const structured = require('./structuredTextService');
 const { removeSectionByTag } = require('./sectionRemovalService');
+const { justifyTermsLoop } = require('./termsService');
+const { TERMS_LOOP } = require('../proposal/fieldSchema');
 
 // Fills the stored PRODUCT + SOLUTION template with the (edited) values. Same idea as solutionRenderService: the data is built from the
 // template's own tags (text -> string, raw XML -> paragraphs, loop -> rows), so no tag name, heading or table layout is written here.
@@ -43,6 +45,7 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
   try {
     const zip = new PizZip(file);
     applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
+    justifyTermsLoop(zip, TERMS_LOOP); // the product terms text prints justified, as in the Product proposal (termsService.js)
     const flat = flattenTags(tags);
     const main = zip.file('word/document.xml');
     if (main) {
