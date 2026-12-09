@@ -30,6 +30,18 @@ export function dayRange(fromDay, toDay) {
   return { from: from ? from.toISOString() : '', to: to ? to.toISOString() : '' };
 }
 
+const pad = n => String(n).padStart(2, '0');
+// 'YYYY-MM-DD' of a Date in the viewer's time zone
+export const dayOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// The quick date ranges of the report bar and the Analytics page: [first day, last day] for today `t`
+export const DATE_PRESETS = [
+  { label: 'This Month', range: t => [new Date(t.getFullYear(), t.getMonth(), 1), t] },
+  { label: 'Last Month', range: t => [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)] },
+  { label: 'This Quarter', range: t => [new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3, 1), t] },
+  { label: 'This Year', range: t => [new Date(t.getFullYear(), 0, 1), t] }
+];
+
 export function reportFileName(fromDay, toDay, ext = 'xlsx') {
   const part = fromDay && toDay ? `${fromDay}_to_${toDay}` : fromDay ? `from_${fromDay}` : toDay ? `to_${toDay}` : 'all';
   return `Proposal_Report_${part}.${ext}`;

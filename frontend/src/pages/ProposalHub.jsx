@@ -16,8 +16,9 @@ import SolutionTemplatePanel from '../components/SolutionTemplatePanel';
 import ProductSolutionTemplatePanel from '../components/ProductSolutionTemplatePanel';
 import ProposalHubHeader from '../components/ProposalHubHeader';
 import ProposalReportPanel from '../components/ProposalReportPanel';
+import ProposalAnalytics from '../components/ProposalAnalytics';
 import { saveBlob } from '../utils/saveBlob';
-import { canSeeProposals } from '../utils/proposalAccess';
+import { canSeeProposals, isProposalAdmin } from '../utils/proposalAccess';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
@@ -27,8 +28,9 @@ export default function ProposalHub() {
   // The Generated Proposals archive is for admins and Section Managers only (utils/proposalAccess.js); an Account Manager who opens an
   // archive link gets the generator
   const [archiveAllowed] = useState(canSeeProposals);
-  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive'
-  const [activeTab, setActiveTab] = useState(activeTabParam === 'archive' && !archiveAllowed ? 'generator' : activeTabParam);
+  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics'
+  // Analytics is for admins only (the server refuses its numbers to anyone else)
+  const [activeTab, setActiveTab] = useState((activeTabParam === 'archive' && !archiveAllowed) || (activeTabParam === 'analytics' && !isProposalAdmin()) ? 'generator' : activeTabParam);
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
   const [archiveOnly] = useState(searchParams.get('only') === 'archive' && archiveAllowed);
 
@@ -406,7 +408,7 @@ export default function ProposalHub() {
       )}
 
       {/* Top Header (shared with the Solution and Product + Solution pages) */}
-      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
+      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} showAnalytics={isAdmin} />
 
       {/* Main Content Area */}
       <main className="proposal-hub-main" style={{ flex: 1, padding: activeTab === 'generator' ? '20px 24px' : '32px 36px', maxWidth: activeTab === 'generator' ? '100%' : '1350px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
@@ -775,6 +777,9 @@ export default function ProposalHub() {
             </div>
           </div>
         )}
+
+        {/* Analytics (admins only) */}
+        {isAdmin && activeTab === 'analytics' && <ProposalAnalytics />}
 
         {/* TAB 3: Generated Proposals Archive */}
         {activeTab === 'archive' && (

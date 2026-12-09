@@ -2,21 +2,11 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { Download, Loader2, AlertCircle, FileSpreadsheet, FileText, X } from 'lucide-react';
-import { DATE_FORMAT, reportAoa, dayRange, reportFileName } from '../utils/proposalReport';
+import { DATE_FORMAT, DATE_PRESETS, dayOf, reportAoa, dayRange, reportFileName } from '../utils/proposalReport';
 import { buildReportPdf } from '../utils/proposalReportPdf';
 
 // Admin-only bar on the Generated Proposals archive: pick a date range and export the proposals generated in it in the client's
 // report format. The server checks the admin role again (GET /api/proposals/report).
-
-const pad = n => String(n).padStart(2, '0');
-const dayOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
-const PRESETS = [
-  { label: 'This Month', range: t => [new Date(t.getFullYear(), t.getMonth(), 1), t] },
-  { label: 'Last Month', range: t => [new Date(t.getFullYear(), t.getMonth() - 1, 1), new Date(t.getFullYear(), t.getMonth(), 0)] },
-  { label: 'This Quarter', range: t => [new Date(t.getFullYear(), Math.floor(t.getMonth() / 3) * 3, 1), t] },
-  { label: 'This Year', range: t => [new Date(t.getFullYear(), 0, 1), t] }
-];
 
 const inputStyle = { padding: '7px 10px', fontSize: '0.85rem', border: '1px solid #cbd5e1', borderRadius: 8, outline: 'none', background: '#ffffff', color: '#334155' };
 const labelStyle = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.75rem', fontWeight: 700, color: '#475569' };
@@ -85,7 +75,7 @@ export default function ProposalReportPanel({ onClose }) {
           <input type="date" value={toDay} min={fromDay || undefined} onChange={e => setToDay(e.target.value)} style={inputStyle} />
         </label>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {PRESETS.map(p => (
+          {DATE_PRESETS.map(p => (
             <button key={p.label} type="button"
               onClick={() => { const [f, t] = p.range(new Date()); setFromDay(dayOf(f)); setToDay(dayOf(t)); }}
               style={{ padding: '7px 11px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#334155', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer' }}>

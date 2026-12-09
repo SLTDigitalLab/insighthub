@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FileText, Layers, Boxes, ArrowLeft, ChevronRight, Search } from 'lucide-react';
-import { canSeeProposals } from '../utils/proposalAccess';
+import { FileText, Layers, Boxes, ArrowLeft, ChevronRight, Search, BarChart3 } from 'lucide-react';
+import { canSeeProposals, isProposalAdmin } from '../utils/proposalAccess';
 
 const OPTIONS = [
   {
@@ -56,10 +56,18 @@ export default function ProposalTypeSelect() {
             <div style={{ fontSize: '0.78rem', color: '#64748b' }}>Choose the type of proposal you want to create</div>
           </div>
         </div>
+        {isProposalAdmin() && (
+        <button
+          onClick={() => navigate('/proposals/product?tab=analytics&only=archive')}
+          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, background: '#e0f2fe', border: '1px solid #7dd3fc', borderRadius: 6, padding: '8px 14px', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', color: '#0369a1' }}
+        >
+          <BarChart3 size={16} /> Proposal Analytics
+        </button>
+        )}
         {canSeeProposals() && (
         <button
           onClick={() => navigate('/proposals/product?tab=archive&only=archive')}
-          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, background: '#0284c7', border: 'none', borderRadius: 6, padding: '8px 14px', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', color: '#fff' }}
+          style={{ marginLeft: isProposalAdmin() ? 0 : 'auto', display: 'flex', alignItems: 'center', gap: 6, background: '#0284c7', border: 'none', borderRadius: 6, padding: '8px 14px', fontSize: '0.85rem', fontWeight: 700, cursor: 'pointer', color: '#fff' }}
         >
           <Search size={16} /> Search Generated Proposals
         </button>

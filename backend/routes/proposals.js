@@ -8,6 +8,7 @@ const userService = require('../services/userService');
 const proposalDocs = require('../services/proposalDocsService');
 const proposalStorage = require('../services/proposalStorageService');
 const proposalReport = require('../services/proposalReportService');
+const proposalStats = require('../services/proposalStatsService');
 const draftService = require('../services/draftService');
 const renderService = require('../services/renderService');
 const store = require('../services/templateStoreService');
@@ -302,6 +303,17 @@ router.get('/report', requireAdmin.withMessage('Only administrators can export t
   try {
     const rows = proposalReport.buildReport(proposalStorage.getAllProposals(), { from: req.query.from, to: req.query.to });
     res.json({ success: true, count: rows.length, rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin Analytics page: the numbers of the proposals generated in [from, to). tzOffset (minutes, the browser's getTimezoneOffset) puts each
+// proposal in the viewer's month.
+router.get('/stats', requireAdmin.withMessage('Only administrators can see proposal analytics'), (req, res) => {
+  try {
+    const stats = proposalStats.buildStats(proposalStorage.getAllProposals(), { from: req.query.from, to: req.query.to, tzOffset: req.query.tzOffset });
+    res.json({ success: true, ...stats });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
