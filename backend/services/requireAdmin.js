@@ -8,11 +8,15 @@ const ADMIN_EMAILS = [
 ];
 
 // Express middleware: only administrators may continue (the caller is identified by the x-user-email header, like the rest of the proposal API).
-module.exports = function requireAdmin(req, res, next) {
+// `message` is the 403 error the caller gets otherwise.
+const requireAdminWith = message => function requireAdmin(req, res, next) {
   const email = String(req.headers['x-user-email'] || '').trim().toLowerCase();
   if (!email) return res.status(401).json({ error: 'Authentication required' });
   if (ADMIN_EMAILS.includes(email)) return next();
   const verified = userService.verifyAccess(email);
   if (verified && verified.approved && verified.role === 'admin') return next();
-  return res.status(403).json({ error: 'Only administrators can change proposal templates' });
+  return res.status(403).json({ error: message });
 };
+
+module.exports = requireAdminWith('Only administrators can change proposal templates');
+module.exports.withMessage = requireAdminWith;

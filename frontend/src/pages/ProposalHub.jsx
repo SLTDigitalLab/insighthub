@@ -15,6 +15,7 @@ import ConfirmModal from '../components/ConfirmModal';
 import SolutionTemplatePanel from '../components/SolutionTemplatePanel';
 import ProductSolutionTemplatePanel from '../components/ProductSolutionTemplatePanel';
 import ProposalHubHeader from '../components/ProposalHubHeader';
+import ProposalReportPanel from '../components/ProposalReportPanel';
 import { saveBlob } from '../utils/saveBlob';
 import { canSeeProposals } from '../utils/proposalAccess';
 
@@ -33,6 +34,7 @@ export default function ProposalHub() {
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [canDelete, setCanDelete] = useState(false); // admin or Section Manager
+  const [showReport, setShowReport] = useState(false); // the admin-only report export bar on the archive
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [proposalUser, setProposalUser] = useState(null);
@@ -802,8 +804,18 @@ export default function ProposalHub() {
                 >
                   <RefreshCw size={14} className={loadingProposals ? 'spin' : ''} /> Refresh
                 </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => setShowReport(v => !v)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: showReport ? '#0284c7' : '#e0f2fe', color: showReport ? '#ffffff' : '#0369a1', border: '1px solid #7dd3fc', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+                  >
+                    <FileSpreadsheet size={14} /> Export Report
+                  </button>
+                )}
               </div>
             </div>
+
+            {isAdmin && showReport && <ProposalReportPanel onClose={() => setShowReport(false)} />}
 
             {loadingProposals ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>

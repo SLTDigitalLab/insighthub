@@ -7,6 +7,7 @@ const { v4: uuidv4 } = require('uuid');
 const userService = require('../services/userService');
 const proposalDocs = require('../services/proposalDocsService');
 const proposalStorage = require('../services/proposalStorageService');
+const proposalReport = require('../services/proposalReportService');
 const draftService = require('../services/draftService');
 const renderService = require('../services/renderService');
 const store = require('../services/templateStoreService');
@@ -291,6 +292,16 @@ router.get('/saved', requireUser, requireArchive, (req, res) => {
     // Only the proposals the caller may see: admins all, a Section Manager their own + their account managers', everyone else their own
     const list = proposalStorage.getAllProposals().filter(p => userService.canSeeProposal(req.viewer, p)).map(p => ({ ...p, versions: versionSummaries(p) }));
     res.json({ success: true, count: list.length, proposals: list });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Admin report (the client's report format): the proposals generated in [from, to), ISO timestamps, either optional. The UI builds the Excel.
+router.get('/report', requireAdmin.withMessage('Only administrators can export the proposal report'), (req, res) => {
+  try {
+    const rows = proposalReport.buildReport(proposalStorage.getAllProposals(), { from: req.query.from, to: req.query.to });
+    res.json({ success: true, count: rows.length, rows });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

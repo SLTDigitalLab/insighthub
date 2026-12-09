@@ -632,3 +632,4 @@ class UserService {
 module.exports = new UserService();
 module.exports.PRIMARY_DESIGNATION = PRIMARY_DESIGNATION;
 module.exports.secondaryDesignation = secondaryDesignation;
+module.exports.SECTIONS = [...SLT_SECTIONS, ...MOBITEL_SECTIONS];
