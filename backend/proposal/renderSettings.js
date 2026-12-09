@@ -99,6 +99,9 @@ module.exports = {
     // alignment of every paragraph of the terms and conditions section (the heading matching headingPattern up to the next heading)
     // when a proposal is filled, in all three proposal types (Phase 2 v3: justified); '' leaves the template's own alignment
     textAlign: 'both',
+    // the same section's paragraphs inside a table (Delivery Period, Terms of Payment, ...): a narrow cell justified stretches the
+    // spaces between words, so they are set to this instead; '' leaves the template's own alignment
+    tableTextAlign: 'left',
   },
 
   // Signature block of the customer acknowledgements (services/signatureColumnsService.js, Phase 2 v3): the template lines a second

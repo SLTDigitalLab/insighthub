@@ -1,5 +1,5 @@
 const { terms } = require('../proposal/renderSettings');
-const { sectionBody, replaceParagraphs, withPPrChild, ownPPrVal, editDocumentXml } = require('./ooxmlSections');
+const { sectionBody, withPPrChild, ownPPrVal, editDocumentXml } = require('./ooxmlSections');
 
 // Product terms and conditions -> bullet items. Nothing here names a product or contains terms text: the text comes from
 // each selected product's `termsAndConditions` (a string, or an array of strings, or empty).
@@ -65,11 +65,34 @@ const textItems = text => dedupe(String(text == null ? '' : text).replace(/\r\n?
 const HEADING_PATTERN = new RegExp(terms.headingPattern, 'i');
 const REALIGN = ['', 'left', 'start', 'both', 'distribute'];
 
-// xml of word/document.xml -> the same xml with the terms section's paragraphs aligned (unchanged when there is no terms heading)
-function alignTermsSection(xml, jc = terms.textAlign) {
-  if (!jc) return xml;
-  const body = sectionBody(xml, HEADING_PATTERN).filter(p => REALIGN.includes(ownPPrVal(p.xml, 'jc')) && ownPPrVal(p.xml, 'jc') !== jc);
-  return replaceParagraphs(xml, body, para => withPPrChild(para, 'jc', `<w:jc w:val="${jc}"/>`));
+// [start, end) offsets of every top-level table (<w:tbl>) in the xml; nested tables fall inside their outer table's range
+function tableRanges(xml) {
+  const ranges = [];
+  const TAG = /<w:tbl[\s>]|<\/w:tbl>/g;
+  let depth = 0;
+  let open = 0;
+  let m;
+  while ((m = TAG.exec(xml)) !== null) {
+    if (m[0][1] !== '/') { if (depth++ === 0) open = m.index; } else if (depth > 0 && --depth === 0) ranges.push([open, TAG.lastIndex]);
+  }
+  return ranges;
+}
+
+// xml of word/document.xml -> the same xml with the terms section's paragraphs aligned (unchanged when there is no terms heading).
+// Paragraphs inside a table get tableJc instead (left by default), so table cells are not stretched by justification.
+function alignTermsSection(xml, jc = terms.textAlign, tableJc = terms.tableTextAlign) {
+  if (!jc && !tableJc) return xml;
+  const tables = tableRanges(xml);
+  const inTable = p => tables.some(([s, e]) => p.start >= s && p.start < e);
+  let out = xml;
+  // later paragraphs first, so the offsets of the earlier ones still hold
+  sectionBody(xml, HEADING_PATTERN).sort((a, b) => b.start - a.start).forEach(p => {
+    const want = inTable(p) ? tableJc : jc;
+    const own = ownPPrVal(p.xml, 'jc');
+    if (!want || !REALIGN.includes(own) || own === want) return;
+    out = out.slice(0, p.start) + withPPrChild(p.xml, 'jc', `<w:jc w:val="${want}"/>`) + out.slice(p.start + p.xml.length);
+  });
+  return out;
 }
 
 // zip = PizZip of a template about to be filled (Product, Solution and Product + Solution)
