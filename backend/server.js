@@ -31,8 +31,7 @@ const ADMIN_EMAILS = [
 ];
 const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const APP_BASE_URL = process.env.APP_BASE_URL || 'https://insighthub.raccoon-ai.io';
-const customerResearchJobs = new Map();
-const CUSTOMER_RESEARCH_JOB_MAX_AGE_MS = 15 * 60 * 1000;
+const BACKGROUND_JOB_MAX_AGE_MS = 15 * 60 * 1000;
 
 
 // Middleware
@@ -490,127 +489,15 @@ app.post('/api/all-search-results', async (req, res) => {
   }
 });
 
-// 2. Customer Research & Intelligence (Live n8n Cloud Webhook)
-// n8n Cloud drops webhook requests after 100 seconds and research often takes longer, so n8n
+// Long-running n8n agents
+// n8n Cloud drops webhook requests after 100 seconds and these agents often take longer, so n8n
 // acknowledges at once, posts the report to the callback route, and the browser polls for it.
-function customerResearchResponse(n8nResults) {
+function addBackgroundAgent({ webhook, label, buildPrompt }) {
+  const jobs = new Map();
+
   // Format any nested object/array Details into clean readable strings for table rendering
-  const results = (n8nResults || []).map(item => {
-    if (item && item.Category && item.Details) {
-      return {
-        Category: String(item.Category),
-        Details: typeof item.Details === 'string' ? item.Details : formatDetailsValue(item.Details)
-      };
-    }
-    return item;
-  });
-  return { success: true, agent: "Customer Research (Live n8n Cloud)", resultsCount: results.length, results };
-}
-
-app.post('/api/customer-research/callback', (req, res) => {
-  const { jobId, callbackToken, success, error, results } = req.body || {};
-  const job = customerResearchJobs.get(jobId);
-  if (!job) return res.status(404).json({ success: false, error: 'Customer research job was not found or has expired.' });
-  if (!callbackToken || callbackToken !== job.callbackToken) {
-    return res.status(403).json({ success: false, error: 'Customer research callback token is invalid.' });
-  }
-  job.callbackToken = null;
-  if (success === true && Array.isArray(results)) {
-    job.status = 'completed';
-    job.result = customerResearchResponse(results);
-  } else {
-    console.error('[Customer Research Callback Error]', error || 'No results returned');
-    job.status = 'failed';
-  }
-  return res.json({ success: true, jobId, status: job.status });
-});
-
-app.get('/api/customer-research/:jobId', (req, res) => {
-  const { jobId } = req.params;
-  const job = customerResearchJobs.get(jobId);
-  if (!job) return res.status(404).json({ success: false, error: 'This search has expired. Please click Search again.' });
-  if (job.status === 'running' && Date.now() - job.createdAt > CUSTOMER_RESEARCH_JOB_MAX_AGE_MS) {
-    job.status = 'failed';
-    job.callbackToken = null;
-  }
-  if (job.status === 'completed') return res.json({ ...job.result, jobId, status: job.status });
-  if (job.status === 'failed') {
-    return res.json({ success: false, jobId, status: job.status, error: getFriendlyErrorMessage(new Error('research failed'), job.prompt) });
-  }
-  return res.json({ success: true, jobId, status: job.status });
-});
-
-app.post('/api/customer-research', async (req, res) => {
-  try {
-    const { prompt } = req.body;
-    if (!prompt) {
-      return res.status(400).json({ success: false, error: 'Prompt parameter is required.' });
-    }
-
-    console.log(`[Customer Research] Requesting live n8n scrape for: "${prompt}"`);
-
-    // Enrich query with complete corporate intelligence instructions
-    // to ensure n8n AI produces the full multi-category report rather than a brief conversational summary
-    const enrichedPrompt = `Perform a comprehensive in-depth corporate intelligence research on: "${prompt}". Execute Google search to find leadership, LinkedIn profiles, executives, and company background in Sri Lanka. Return a full intelligence dossier covering:
-1. Company Overview (industry, history, operations, scale)
-2. Key Decision Makers (names, roles, LinkedIn URLs)
-3. Employees & Leadership Team
-4. Social Media Presence & Official Website
-5. Recent News & Developments
-6. Current Technology & Infrastructure
-7. Potential Pain Points & SLT-Mobitel Enterprise Opportunities.
-Return a structured JSON array with "Category" and "Details" for each section.`;
-
-    for (const [existingId, existingJob] of customerResearchJobs) {
-      if (Date.now() - existingJob.createdAt > 2 * CUSTOMER_RESEARCH_JOB_MAX_AGE_MS) customerResearchJobs.delete(existingId);
-    }
-    const jobId = uuidv4();
-    const callbackToken = uuidv4();
-    customerResearchJobs.set(jobId, { status: 'running', callbackToken, prompt, createdAt: Date.now() });
-
-    const response = await axios.post(`${N8N_BASE_URL}/customer-research`, {
-      prompt: enrichedPrompt,
-      jobId,
-      callbackToken,
-      callbackUrl: new URL('/api/customer-research/callback', APP_BASE_URL).toString()
-    }, { headers: { 'Content-Type': 'application/json' }, timeout: 300000 });
-
-    if (response.data?.message === 'Workflow was started') {
-      return res.status(202).json({ success: true, jobId, status: 'running' });
-    }
-
-    // A workflow that still answers with the report itself
-    customerResearchJobs.delete(jobId);
-    return res.json(customerResearchResponse(parseN8nPayload(response.data)));
-  } catch (err) {
-    console.error('[Customer Research Proxy Error]', err.message);
-    return res.status(500).json({
-      success: false,
-      error: getFriendlyErrorMessage(err, req.body?.prompt)
-    });
-  }
-});
-
-// 2.5 Help Improve Service (Live n8n Cloud Webhook)
-app.post('/api/help-improve-service', async (req, res) => {
-  try {
-    const { prompt } = req.body;
-    if (!prompt) {
-      return res.status(400).json({ success: false, error: 'Prompt parameter is required.' });
-    }
-
-    console.log(`[Help Improve Service] Requesting live n8n analysis for: "${prompt}"`);
-    const enrichedPrompt = `Perform a comprehensive in-depth customer experience (CX), service improvement, and operational intelligence research on: "${prompt}". Execute Google, Facebook, and LinkedIn searches to discover customer reviews, operational complaints, branch service friction, and key CX/IT/Operations leadership in Sri Lanka. Also query the SLT-Mobitel Knowledge Base for tailored enterprise solutions. Return a complete multi-category intelligence report covering:
-1. Executive Summary & Sentiment Analysis (sentiment rating, Google & Facebook review breakdown)
-2. Key Complaints & Operational Bottlenecks (5-7 specific issues, root cause analysis, customer friction)
-3. Identified Leadership & CX Decision Makers (LinkedIn & Facebook executive profiles, titles, relevance)
-4. Technology & Infrastructure Gap Analysis (contact center, connectivity, cloud, cybersecurity)
-5. SLT-Mobitel Service Improvement Roadmap & Product Solutions (4-6 specific SLT-Mobitel products with Pillar, problem solved, technical capabilities, and measurable SLA impact)
-6. Strategic Account Pitch & Engagement Plan (pitch angle, recommended pilot/POC, stakeholder outreach).
-Return a structured JSON array with "Category" and "Details" for each section.`;
-    const n8nResults = await queryN8nWebhook('help-improve-service', enrichedPrompt);
-
-    const formattedResults = (n8nResults || []).map(item => {
+  const buildResponse = n8nResults => {
+    const results = (n8nResults || []).map(item => {
       if (item && item.Category && item.Details) {
         return {
           Category: String(item.Category),
@@ -619,21 +506,108 @@ Return a structured JSON array with "Category" and "Details" for each section.`;
       }
       return item;
     });
+    return { success: true, agent: `${label} (Live n8n Cloud)`, resultsCount: results.length, results };
+  };
 
-    return res.json({
-      success: true,
-      agent: "Help Improve Service (Live n8n Cloud)",
-      resultsCount: formattedResults ? formattedResults.length : 0,
-      results: formattedResults || []
-    });
-  } catch (err) {
-    console.error('[Help Improve Service Proxy Error]', err.message);
-    const status = err.response?.status === 524 ? 524 : 500;
-    return res.status(status).json({
-      success: false,
-      error: getFriendlyErrorMessage(err, prompt)
-    });
-  }
+  app.post(`/api/${webhook}/callback`, (req, res) => {
+    const { jobId, callbackToken, success, error, results } = req.body || {};
+    const job = jobs.get(jobId);
+    if (!job) return res.status(404).json({ success: false, error: `${label} job was not found or has expired.` });
+    if (!callbackToken || callbackToken !== job.callbackToken) {
+      return res.status(403).json({ success: false, error: `${label} callback token is invalid.` });
+    }
+    job.callbackToken = null;
+    if (success === true && Array.isArray(results)) {
+      job.status = 'completed';
+      job.result = buildResponse(results);
+    } else {
+      console.error(`[${label} Callback Error]`, error || 'No results returned');
+      job.status = 'failed';
+    }
+    return res.json({ success: true, jobId, status: job.status });
+  });
+
+  app.get(`/api/${webhook}/:jobId`, (req, res) => {
+    const { jobId } = req.params;
+    const job = jobs.get(jobId);
+    if (!job) return res.status(404).json({ success: false, error: 'This search has expired. Please click Search again.' });
+    if (job.status === 'running' && Date.now() - job.createdAt > BACKGROUND_JOB_MAX_AGE_MS) {
+      job.status = 'failed';
+      job.callbackToken = null;
+    }
+    if (job.status === 'completed') return res.json({ ...job.result, jobId, status: job.status });
+    if (job.status === 'failed') {
+      return res.json({ success: false, jobId, status: job.status, error: getFriendlyErrorMessage(new Error('agent failed'), job.prompt) });
+    }
+    return res.json({ success: true, jobId, status: job.status });
+  });
+
+  app.post(`/api/${webhook}`, async (req, res) => {
+    try {
+      const { prompt } = req.body;
+      if (!prompt) {
+        return res.status(400).json({ success: false, error: 'Prompt parameter is required.' });
+      }
+
+      console.log(`[${label}] Requesting live n8n analysis for: "${prompt}"`);
+      for (const [existingId, existingJob] of jobs) {
+        if (Date.now() - existingJob.createdAt > 2 * BACKGROUND_JOB_MAX_AGE_MS) jobs.delete(existingId);
+      }
+      const jobId = uuidv4();
+      const callbackToken = uuidv4();
+      jobs.set(jobId, { status: 'running', callbackToken, prompt, createdAt: Date.now() });
+
+      const response = await axios.post(`${N8N_BASE_URL}/${webhook}`, {
+        prompt: buildPrompt(prompt),
+        jobId,
+        callbackToken,
+        callbackUrl: new URL(`/api/${webhook}/callback`, APP_BASE_URL).toString()
+      }, { headers: { 'Content-Type': 'application/json' }, timeout: 300000 });
+
+      if (response.data?.message === 'Workflow was started') {
+        return res.status(202).json({ success: true, jobId, status: 'running' });
+      }
+
+      // A workflow that still answers with the report itself
+      jobs.delete(jobId);
+      return res.json(buildResponse(parseN8nPayload(response.data)));
+    } catch (err) {
+      console.error(`[${label} Proxy Error]`, err.message);
+      return res.status(500).json({
+        success: false,
+        error: getFriendlyErrorMessage(err, req.body?.prompt)
+      });
+    }
+  });
+}
+
+// 2. Customer Research & Intelligence (Live n8n Cloud Webhook)
+addBackgroundAgent({
+  webhook: 'customer-research',
+  label: 'Customer Research',
+  buildPrompt: prompt => `Perform a comprehensive in-depth corporate intelligence research on: "${prompt}". Execute Google search to find leadership, LinkedIn profiles, executives, and company background in Sri Lanka. Return a full intelligence dossier covering:
+1. Company Overview (industry, history, operations, scale)
+2. Key Decision Makers (names, roles, LinkedIn URLs)
+3. Employees & Leadership Team
+4. Social Media Presence & Official Website
+5. Recent News & Developments
+6. Current Technology & Infrastructure
+7. Potential Pain Points & SLT-Mobitel Enterprise Opportunities.
+Return a structured JSON array with "Category" and "Details" for each section.`
+});
+
+// 2.5 Help Improve Service (Live n8n Cloud Webhook)
+addBackgroundAgent({
+  webhook: 'help-improve-service',
+  label: 'Help Improve Service',
+  buildPrompt: prompt => `Perform a comprehensive in-depth customer experience (CX), service improvement, and operational intelligence research on: "${prompt}". Execute Google, Facebook, and LinkedIn searches to discover customer reviews, operational complaints, branch service friction, and key CX/IT/Operations leadership in Sri Lanka. Also query the SLT-Mobitel Knowledge Base for tailored enterprise solutions. Return a complete multi-category intelligence report covering:
+1. Executive Summary & Sentiment Analysis (sentiment rating, Google & Facebook review breakdown)
+2. Key Complaints & Operational Bottlenecks (5-7 specific issues, root cause analysis, customer friction)
+3. Identified Leadership & CX Decision Makers (LinkedIn & Facebook executive profiles, titles, relevance)
+4. Technology & Infrastructure Gap Analysis (contact center, connectivity, cloud, cybersecurity)
+5. SLT-Mobitel Service Improvement Roadmap & Product Solutions (4-6 specific SLT-Mobitel products with Pillar, problem solved, technical capabilities, and measurable SLA impact)
+6. Strategic Account Pitch & Engagement Plan (pitch angle, recommended pilot/POC, stakeholder outreach).
+Return a structured JSON array with "Category" and "Details" for each section.`
 });
 
 // 3. Meeting Preparation Brief (Live n8n Cloud Webhook / ChromaDB Vector RAG)
