@@ -33,6 +33,8 @@ const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const APP_BASE_URL = process.env.APP_BASE_URL || 'https://insighthub.raccoon-ai.io';
 const targetLeadSearchJobs = new Map();
 const TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS = 30 * 60 * 1000;
+const customerResearchJobs = new Map();
+const CUSTOMER_RESEARCH_JOB_MAX_AGE_MS = 15 * 60 * 1000;
 
 
 // Middleware
@@ -111,9 +113,12 @@ const queryN8nWebhook = async (webhookEndpoint, prompt) => {
     { headers: { 'Content-Type': 'application/json' }, timeout: 300000 } // 5-minute client timeout
   );
 
-  const data = response.data;
   console.log(`[n8n Live Scrape Payload Received] Status: ${response.status}`);
+  return parseN8nPayload(response.data);
+};
 
+// Turns the different response shapes n8n can send into a results array
+function parseN8nPayload(data) {
   let parsed = [];
 
   if (data && data.results && Array.isArray(data.results)) {
@@ -143,7 +148,7 @@ const queryN8nWebhook = async (webhookEndpoint, prompt) => {
   }
 
   return parsed;
-};
+}
 
 /**
  * Recursively formats nested JSON object/array data from n8n into clean readable string markdown
@@ -687,6 +692,55 @@ app.post('/api/all-search-results', async (req, res) => {
 });
 
 // 2. Customer Research & Intelligence (Live n8n Cloud Webhook)
+// n8n Cloud drops webhook requests after 100 seconds and research often takes longer, so n8n
+// acknowledges at once, posts the report to the callback route, and the browser polls for it.
+function customerResearchResponse(n8nResults) {
+  // Format any nested object/array Details into clean readable strings for table rendering
+  const results = (n8nResults || []).map(item => {
+    if (item && item.Category && item.Details) {
+      return {
+        Category: String(item.Category),
+        Details: typeof item.Details === 'string' ? item.Details : formatDetailsValue(item.Details)
+      };
+    }
+    return item;
+  });
+  return { success: true, agent: "Customer Research (Live n8n Cloud)", resultsCount: results.length, results };
+}
+
+app.post('/api/customer-research/callback', (req, res) => {
+  const { jobId, callbackToken, success, error, results } = req.body || {};
+  const job = customerResearchJobs.get(jobId);
+  if (!job) return res.status(404).json({ success: false, error: 'Customer research job was not found or has expired.' });
+  if (!callbackToken || callbackToken !== job.callbackToken) {
+    return res.status(403).json({ success: false, error: 'Customer research callback token is invalid.' });
+  }
+  job.callbackToken = null;
+  if (success === true && Array.isArray(results)) {
+    job.status = 'completed';
+    job.result = customerResearchResponse(results);
+  } else {
+    console.error('[Customer Research Callback Error]', error || 'No results returned');
+    job.status = 'failed';
+  }
+  return res.json({ success: true, jobId, status: job.status });
+});
+
+app.get('/api/customer-research/:jobId', (req, res) => {
+  const { jobId } = req.params;
+  const job = customerResearchJobs.get(jobId);
+  if (!job) return res.status(404).json({ success: false, error: 'This search has expired. Please click Search again.' });
+  if (job.status === 'running' && Date.now() - job.createdAt > CUSTOMER_RESEARCH_JOB_MAX_AGE_MS) {
+    job.status = 'failed';
+    job.callbackToken = null;
+  }
+  if (job.status === 'completed') return res.json({ ...job.result, jobId, status: job.status });
+  if (job.status === 'failed') {
+    return res.json({ success: false, jobId, status: job.status, error: getFriendlyErrorMessage(new Error('research failed'), job.prompt) });
+  }
+  return res.json({ success: true, jobId, status: job.status });
+});
+
 app.post('/api/customer-research', async (req, res) => {
   try {
     const { prompt } = req.body;
@@ -708,25 +762,27 @@ app.post('/api/customer-research', async (req, res) => {
 7. Potential Pain Points & SLT-Mobitel Enterprise Opportunities.
 Return a structured JSON array with "Category" and "Details" for each section.`;
 
-    const n8nResults = await queryN8nWebhook('customer-research', enrichedPrompt);
+    for (const [existingId, existingJob] of customerResearchJobs) {
+      if (Date.now() - existingJob.createdAt > 2 * CUSTOMER_RESEARCH_JOB_MAX_AGE_MS) customerResearchJobs.delete(existingId);
+    }
+    const jobId = uuidv4();
+    const callbackToken = uuidv4();
+    customerResearchJobs.set(jobId, { status: 'running', callbackToken, prompt, createdAt: Date.now() });
 
-    // Format any nested object/array Details into clean readable strings for table rendering
-    const formattedResults = (n8nResults || []).map(item => {
-      if (item && item.Category && item.Details) {
-        return {
-          Category: String(item.Category),
-          Details: typeof item.Details === 'string' ? item.Details : formatDetailsValue(item.Details)
-        };
-      }
-      return item;
-    });
+    const response = await axios.post(`${N8N_BASE_URL}/customer-research`, {
+      prompt: enrichedPrompt,
+      jobId,
+      callbackToken,
+      callbackUrl: new URL('/api/customer-research/callback', APP_BASE_URL).toString()
+    }, { headers: { 'Content-Type': 'application/json' }, timeout: 300000 });
 
-    return res.json({
-      success: true,
-      agent: "Customer Research (Live n8n Cloud)",
-      resultsCount: formattedResults ? formattedResults.length : 0,
-      results: formattedResults || []
-    });
+    if (response.data?.message === 'Workflow was started') {
+      return res.status(202).json({ success: true, jobId, status: 'running' });
+    }
+
+    // A workflow that still answers with the report itself
+    customerResearchJobs.delete(jobId);
+    return res.json(customerResearchResponse(parseN8nPayload(response.data)));
   } catch (err) {
     console.error('[Customer Research Proxy Error]', err.message);
     return res.status(500).json({

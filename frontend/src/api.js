@@ -86,10 +86,25 @@ export const fetchLeadDiscovery = async (promptText) => {
  * Fetches customer research report with verified company profiles & social links
  */
 export const fetchCustomerResearch = async (promptText) => {
-  const response = await axios.post(BACKEND_ENDPOINTS.customerResearch, {
+  let { data } = await axios.post(BACKEND_ENDPOINTS.customerResearch, {
     prompt: promptText
   }, { timeout: 330000 });
-  return response.data;
+
+  // Research runs as a background job: check every 5 seconds until the report arrives
+  const { jobId } = data;
+  const deadline = Date.now() + 16 * 60 * 1000;
+  while (data.status === 'running' && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    try {
+      ({ data } = await axios.get(`${BACKEND_ENDPOINTS.customerResearch}/${jobId}`, { timeout: 30000 }));
+    } catch (err) {
+      if (err.response?.status === 404) throw err;
+      console.warn('[Customer Research Status Poll Warning]', err.message);
+    }
+  }
+  if (data.status === 'running') throw new Error('Customer research timeout');
+  if (data.status === 'failed') throw new Error(data.error);
+  return data;
 };
 
 /**
