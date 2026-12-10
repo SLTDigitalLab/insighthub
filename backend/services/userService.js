@@ -236,16 +236,6 @@ class UserService {
     return !!m && m.user.id === me.id;
   }
 
-  // Who may use the Generated Proposals archive (list, reopen from the list, status updates and their documents): admins and Section
-  // Managers only. An Account Manager only generates proposals: they still edit, save and download the proposal they have just
-  // generated (canSeeProposal: their own), but they get no list of proposals and change no status.
-  // viewer = verifyAccess(email) of the caller
-  canSeeArchive(viewer) {
-    if (!viewer || !viewer.approved) return false;
-    if (viewer.role === 'admin') return true;
-    return this.isSectionManager(this.getUserByEmail(viewer.user && viewer.user.email));
-  }
-
   getUserById(id) {
     return this.users.find(u => u.id === id);
   }

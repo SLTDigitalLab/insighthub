@@ -18,21 +18,18 @@ import ProposalHubHeader from '../components/ProposalHubHeader';
 import ProposalReportPanel from '../components/ProposalReportPanel';
 import ProposalAnalytics from '../components/ProposalAnalytics';
 import { saveBlob } from '../utils/saveBlob';
-import { canSeeProposals, isProposalAdmin } from '../utils/proposalAccess';
+import { isProposalAdmin } from '../utils/proposalAccess';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
 export default function ProposalHub() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  // The Generated Proposals archive is for admins and Section Managers only (utils/proposalAccess.js); an Account Manager who opens an
-  // archive link gets the generator
-  const [archiveAllowed] = useState(canSeeProposals);
   const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics'
   // Analytics is for admins only (the server refuses its numbers to anyone else)
-  const [activeTab, setActiveTab] = useState((activeTabParam === 'archive' && !archiveAllowed) || (activeTabParam === 'analytics' && !isProposalAdmin()) ? 'generator' : activeTabParam);
+  const [activeTab, setActiveTab] = useState(activeTabParam === 'analytics' && !isProposalAdmin() ? 'generator' : activeTabParam);
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
-  const [archiveOnly] = useState(searchParams.get('only') === 'archive' && archiveAllowed);
+  const [archiveOnly] = useState(searchParams.get('only') === 'archive');
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [canDelete, setCanDelete] = useState(false); // admin or Section Manager
@@ -86,12 +83,11 @@ export default function ProposalHub() {
     const adminRole = localStorage.getItem('userRole') === 'admin' || adminEmails.includes(email);
     setIsAdmin(adminRole);
     if (!adminRole && activeTab === 'template') handleTabChange('generator'); // template upload is admin-only
-    if (!archiveAllowed && activeTabParam === 'archive') handleTabChange('generator'); // the archive is for admins and Section Managers
     // Delete is for admins and Section Managers only (Account Managers do not see it)
     setCanDelete(adminRole || /section\s*manager/i.test(localStorage.getItem('userDesignation') || ''));
 
     fetchTemplateInfo();
-    if (archiveAllowed) fetchSavedProposals();
+    fetchSavedProposals();
 
     if (email) {
       axios.post('/api/auth/verify-access', { email })
@@ -446,7 +442,7 @@ export default function ProposalHub() {
                 viewOnly={viewOnly}
                 onViewBack={handleViewBack}
                 onProposalGenerated={() => {
-                  if (archiveAllowed) fetchSavedProposals();
+                  fetchSavedProposals();
                 }}
               />
             </div>

@@ -53,22 +53,16 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
   await ok('admin: every proposal', async () => {
     assert.deepStrictEqual(await listOf('dineshpi@slt.com.lk'), Object.values(p).map(x => x.refNo).sort());
   });
-  await ok('account manager: no Generated Proposals list at all', async () => {
-    assert.strictEqual((await axios.get(`${base}/saved`, as('am1@slt.com.lk'))).status, 403);
-    assert.strictEqual((await axios.get(`${base}/saved`, as('mob@mobitel.lk'))).status, 403);
+  await ok('account manager: only the proposals they generated', async () => {
+    assert.deepStrictEqual(await listOf('am1@slt.com.lk'), ['P-AM1']);
+    assert.deepStrictEqual(await listOf('mob@mobitel.lk'), ['P-MOB']);
   });
-  await ok('the archive flag: admins and Section Managers only', async () => {
-    const flag = email => userService.canSeeArchive(userService.verifyAccess(email));
-    assert.strictEqual(flag('dineshpi@slt.com.lk'), true);
-    assert.strictEqual(flag('sm.cpn@slt.com.lk'), true);
-    assert.strictEqual(flag('am1@slt.com.lk'), false);
-    assert.strictEqual(flag('mob@mobitel.lk'), false);
-    assert.strictEqual(flag('stranger@x.com'), false);
-  });
-  await ok('account manager: no status update or status document, even on their own proposal', async () => {
-    assert.strictEqual((await axios.post(`${base}/${p.am1.id}/status`, { status: 'Sent' }, as('am1@slt.com.lk'))).status, 403);
-    assert.strictEqual((await axios.post(`${base}/${p.am1.id}/history/x/documents/po`, {}, as('am1@slt.com.lk'))).status, 403);
-    assert.strictEqual(storage.getProposalById(p.am1.id).status, p.am1.status, 'status unchanged');
+  await ok('account manager: updates the status of their own proposal, not anyone else\'s', async () => {
+    const r = await axios.post(`${base}/${p.am1.id}/status`, { status: 'Sent' }, as('am1@slt.com.lk'));
+    assert.notStrictEqual(r.status, 403, JSON.stringify(r.data));
+    assert.strictEqual((await axios.post(`${base}/${p.am2.id}/status`, { status: 'Sent' }, as('am1@slt.com.lk'))).status, 403);
+    assert.strictEqual((await axios.post(`${base}/${p.am2.id}/history/x/documents/po`, {}, as('am1@slt.com.lk'))).status, 403);
+    assert.strictEqual(storage.getProposalById(p.am2.id).status, p.am2.status, 'the other proposal is unchanged');
   });
   await ok("Section Manager: may update the status of their team's proposals", async () => {
     const r = await axios.post(`${base}/${p.am1.id}/status`, { status: 'Sent' }, as('sm.cpn@slt.com.lk'));

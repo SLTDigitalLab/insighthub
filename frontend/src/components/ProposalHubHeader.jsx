@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, FileText, Sparkles, Layers, Upload, BarChart3 } from 'lucide-react';
-import { canSeeProposals } from '../utils/proposalAccess';
 
 // The Proposal Hub header, shared by the Product, Solution and Product + Solution pages (it is the Product page's own header, moved here).
 //   activeTab  'generator' | 'archive' | 'analytics' | 'template'   which tab is highlighted
@@ -12,18 +11,15 @@ import { canSeeProposals } from '../utils/proposalAccess';
 //   type       'product' | 'solution' | 'productSolution': the template tab that "Upload Latest Template" pre-selects
 //   typeLabel  small label next to the Enterprise badge (the proposal type); none on the Product page
 //   showGenerate / showTemplate / showAnalytics  tab visibility (template and analytics: admins only)
-// "Generated Proposals" shows only to admins and Section Managers (utils/proposalAccess.js): an Account Manager only generates.
 export default function ProposalHubHeader({ activeTab = 'generator', onTab = null, count = null, type = 'product', typeLabel = '', generatePath = '/proposals/product', onGenerate = null, showGenerate = false, showTemplate = false, showAnalytics = false }) {
   const navigate = useNavigate();
   const [fetched, setFetched] = useState(null);
-  const showArchive = canSeeProposals();
-
   useEffect(() => {
-    if (count !== null || !showArchive) return undefined;
+    if (count !== null) return undefined;
     let cancelled = false;
     axios.get('/api/proposals/saved').then(({ data }) => { if (!cancelled && Array.isArray(data.proposals)) setFetched(data.proposals.length); }).catch(() => { /* the count just stays out */ });
     return () => { cancelled = true; };
-  }, [count, showArchive]);
+  }, [count]);
   const n = count !== null ? count : fetched;
 
   const go = tab => {
@@ -82,12 +78,10 @@ export default function ProposalHubHeader({ activeTab = 'generator', onTab = nul
           </button>
         )}
 
-        {showArchive && (
-          <button onClick={() => go('archive')} style={tabStyle('archive')}>
-            <Layers size={16} color={icon('archive')} />
-            Generated Proposals{n !== null ? ` (${n})` : ''}
-          </button>
-        )}
+        <button onClick={() => go('archive')} style={tabStyle('archive')}>
+          <Layers size={16} color={icon('archive')} />
+          Generated Proposals{n !== null ? ` (${n})` : ''}
+        </button>
 
         {showAnalytics && (
           <button onClick={() => go('analytics')} style={tabStyle('analytics')}>
