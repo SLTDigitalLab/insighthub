@@ -127,30 +127,6 @@ export const fetchFindNewBusinesses = async (promptText) => {
   return response.data;
 };
 
-export const searchTargetLeadProducts = async (query) => {
-  const response = await axios.post(BACKEND_ENDPOINTS.targetLeadSearch, {
-    action: 'search_products',
-    query
-  }, { timeout: 780000 });
-  return response.data;
-};
-
-export const startTargetLeadSearch = async ({ productId, productName }) => {
-  const response = await axios.post(BACKEND_ENDPOINTS.targetLeadSearch, {
-    action: 'start_lead_search',
-    productId,
-    productName
-  }, { timeout: 70000 });
-  return response.data;
-};
-
-export const fetchTargetLeadSearchStatus = async (jobId) => {
-  const response = await axios.get(`${BACKEND_ENDPOINTS.targetLeadSearch}/${encodeURIComponent(jobId)}`, {
-    timeout: 30000
-  });
-  return response.data;
-};
-
 /**
  * Fetches all discovered search results without limitation on Lead Score (Low, Medium, High all included)
  */

@@ -24,7 +24,6 @@ export const BACKEND_ENDPOINTS = {
   meetingPrep:        `${LOCAL_BACKEND_URL}/meeting-prep`,
   leadDiscovery:      `${LOCAL_BACKEND_URL}/lead-discovery`,
   findNewBusinesses:  `${LOCAL_BACKEND_URL}/find-new-businesses`,
-  targetLeadSearch:   `${LOCAL_BACKEND_URL}/target-lead-search`,
   customerResearch:   `${LOCAL_BACKEND_URL}/customer-research`,
   helpImproveService: `${LOCAL_BACKEND_URL}/help-improve-service`,
   allSearchResults:   `${LOCAL_BACKEND_URL}/all-search-results`,
