@@ -129,9 +129,9 @@ export const startTargetLeadSearch = async ({ productId, productName }) => {
   return response.data;
 };
 
-export const fetchTargetLeadSearchStatus = async (jobId) => {
+export const fetchTargetLeadSearchStatus = async (jobId, timeout = 30000) => {
   const response = await axios.get(`${BACKEND_ENDPOINTS.targetLeadSearch}/${encodeURIComponent(jobId)}`, {
-    timeout: 30000
+    timeout
   });
   return response.data;
 };

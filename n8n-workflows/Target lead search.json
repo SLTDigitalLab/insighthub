@@ -1,5 +1,5 @@
 {
-  "name": "Target lead search",
+  "name": "Target lead search1",
   "nodes": [
     {
       "parameters": {
@@ -8,10 +8,10 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        1344,
-        288
+        2272,
+        2944
       ],
-      "id": "a19f8b9a-0446-429f-b04c-ab77c9667a34",
+      "id": "8c8271dd-176d-4f2a-b483-32cced9789b8",
       "name": "AI Agent"
     },
     {
@@ -28,10 +28,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        1136,
-        560
+        2064,
+        3216
       ],
-      "id": "531842f6-5d99-4d1e-8385-8345c95d7df3",
+      "id": "fe535bc9-5e19-490c-8acf-6754d71b2347",
       "name": "OpenAI Chat Model",
       "credentials": {
         "openAiApi": {
@@ -47,10 +47,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2000,
-        256
+        2928,
+        2912
       ],
-      "id": "cb202b3d-2531-4b1b-aea9-fb9bef5d6427",
+      "id": "c6bffc94-edf9-41f5-8d1e-9e371604ef00",
       "name": "Code in JavaScript"
     },
     {
@@ -62,10 +62,10 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        1568,
-        592
+        2496,
+        3248
       ],
-      "id": "10895fa8-2b4a-480a-b85e-476b6beedf3e",
+      "id": "64666941-7f6b-429e-b64a-8a85c97d7554",
       "name": "Apify LinkedIn Searc",
       "credentials": {
         "httpHeaderAuth": {
@@ -81,10 +81,10 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        1328,
-        688
+        2256,
+        3344
       ],
-      "id": "bc717a14-ed3c-4572-bd6f-71a0d0dbc0d1",
+      "id": "22683c6c-dddc-42ce-9212-c15ce2943f57",
       "name": "Apify Google Search"
     },
     {
@@ -94,10 +94,10 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        1728,
-        672
+        2656,
+        3328
       ],
-      "id": "002296ba-6b92-49bf-9f6c-c8ed0b898da7",
+      "id": "8969d3cd-f2ad-44d6-acbc-9b44d2e2ef90",
       "name": "Apify Social media"
     },
     {
@@ -107,10 +107,10 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        2112,
-        576
+        3040,
+        3232
       ],
-      "id": "eb1cbe4d-2853-480d-aac2-6de03120a90d",
+      "id": "e519f504-c8fb-4030-8031-e18e1f68123f",
       "name": "Apify RainbowPages Search"
     },
     {
@@ -126,28 +126,28 @@
       "type": "n8n-nodes-base.httpRequestTool",
       "typeVersion": 4.5,
       "position": [
-        2528,
-        576
+        3456,
+        3232
       ],
-      "id": "e864b8fa-61e9-4b18-b25e-2a882cce7baa",
+      "id": "853e5c27-7c0d-4068-b587-aba9b2dc7fb9",
       "name": "Knowloedge Base Search Tool"
     },
     {
       "parameters": {
         "httpMethod": "POST",
-        "path": "target-lead-search",
+        "path": "target-lead-search1",
         "responseMode": "responseNode",
         "options": {}
       },
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2.2,
       "position": [
-        -928,
-        -1792
+        -3968,
+        1120
       ],
-      "id": "4969e6d8-7551-4d73-a490-ba569f3ac588",
+      "id": "7e7a458d-2f68-4429-a6fa-01e75d7246af",
       "name": "Target Lead Search Webhook",
-      "webhookId": "6bb7612d-292b-4094-93cf-a3b2a00b9cb7"
+      "webhookId": "fc31b688-54f8-4627-90e2-4145efe3ffce"
     },
     {
       "parameters": {
@@ -209,10 +209,10 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.5,
       "position": [
-        -704,
-        -1792
+        -3744,
+        1120
       ],
-      "id": "66361b10-daaa-4040-82b8-e8f16e7c6c49",
+      "id": "c2853da2-1483-46db-9070-6739abd64f9a",
       "name": "Action Router",
       "executeOnce": false
     },
@@ -228,10 +228,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        -464,
-        -1968
+        -3504,
+        944
       ],
-      "id": "d29c47bb-f081-4e1c-8a12-2230f62e1b17",
+      "id": "0a87eff2-29e6-463e-8909-83e16ee47c51",
       "name": "Search Product Knowledge Base"
     },
     {
@@ -241,10 +241,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -256,
-        -1968
+        -3312,
+        944
       ],
-      "id": "42855fb6-0106-4767-afbc-0f94b6b30f42",
+      "id": "4ea8ec0c-9278-4c0a-9b4a-c66fd2c21da1",
       "name": "Normalize Knowledge Base Results"
     },
     {
@@ -254,10 +254,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -32,
-        -1968
+        -3088,
+        944
       ],
-      "id": "d1fb41ba-d1b9-43d0-b086-d378af65a85d",
+      "id": "585d81e7-4a01-4003-916c-3293d441bc22",
       "name": "Product Selection Response"
     },
     {
@@ -267,10 +267,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -448,
-        -1616
+        -3488,
+        1296
       ],
-      "id": "682f992e-85ad-4a2b-bb9d-75a6225de165",
+      "id": "25767320-cf1e-4a9b-a72a-292bcb8523b3",
       "name": "Validate Selected Product"
     },
     {
@@ -285,10 +285,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        -224,
-        -1616
+        -2480,
+        1328
       ],
-      "id": "2368a1e5-0999-4fd3-9830-611c37779903",
+      "id": "ff35c9be-0ba1-4d6f-87ad-f782925b0c8b",
       "name": "Retrieve Selected Product Knowledge"
     },
     {
@@ -298,10 +298,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        0,
-        -1616
+        -2256,
+        1328
       ],
-      "id": "91c73de2-1cbd-41f6-9190-6279cf3d11f8",
+      "id": "a3e91fcb-af15-4b6a-94b6-6ec03163729b",
       "name": "Process Product Knowledge"
     },
     {
@@ -311,10 +311,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        224,
-        -1616
+        -2032,
+        1328
       ],
-      "id": "e9cc1f1d-37d6-4403-bea0-17f73481c021",
+      "id": "9a541404-ef3a-47b8-b51a-ca96bc409e30",
       "name": "Clean & Filter Product Knowledge"
     },
     {
@@ -329,19 +329,19 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        448,
-        -1616
+        -1808,
+        1328
       ],
-      "id": "7a58c324-62aa-457f-b627-11220fde2803",
+      "id": "d343cddb-4326-4870-987f-de87e1b23c97",
       "name": "AI Product Knowledge Extractor"
     },
     {
       "parameters": {
         "model": {
           "__rl": true,
-          "value": "gpt-4o-mini",
+          "value": "gpt-5.4-mini",
           "mode": "list",
-          "cachedResultName": "gpt-4o-mini"
+          "cachedResultName": "gpt-5.4-mini"
         },
         "responsesApiEnabled": false,
         "options": {
@@ -352,10 +352,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        416,
-        -1376
+        -1840,
+        1568
       ],
-      "id": "01d74353-6c31-4a69-93be-dfa1bf6fd351",
+      "id": "6f83539a-57aa-4d44-b57f-edd28eb28608",
       "name": "OpenAI Chat Model1",
       "credentials": {
         "openAiApi": {
@@ -372,10 +372,10 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        608,
-        -1408
+        -1648,
+        1536
       ],
-      "id": "b8e82e5f-21a6-4b49-895b-7f6a2f53308f",
+      "id": "2644436e-4f56-417c-b008-8ae2ffd4ba74",
       "name": "Structured Output Parser"
     },
     {
@@ -385,10 +385,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        800,
-        -1616
+        -1456,
+        1328
       ],
-      "id": "b47cf48e-1bd7-4523-8a3f-d91cb3a56be4",
+      "id": "f91697af-2b76-4225-93f6-619b3bb13c22",
       "name": "Normalize Product Profile"
     },
     {
@@ -403,10 +403,10 @@
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        1024,
-        -1616
+        -1232,
+        1328
       ],
-      "id": "6a43b11a-3be4-423c-8c25-f2f49b941c9c",
+      "id": "5ca0c8a7-9c79-446b-a58b-5f871bc98916",
       "name": "Product-to-Market Analysis"
     },
     {
@@ -417,19 +417,19 @@
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        1184,
-        -1408
+        -1072,
+        1536
       ],
-      "id": "9e7b5870-3710-4f44-9cd8-a5e2311df017",
+      "id": "5a63aa99-04d3-4d53-819e-4596f9681665",
       "name": "Structured Output Parser1"
     },
     {
       "parameters": {
         "model": {
           "__rl": true,
-          "value": "gpt-4o-mini",
+          "value": "gpt-5.4-mini",
           "mode": "list",
-          "cachedResultName": "gpt-4o-mini"
+          "cachedResultName": "gpt-5.4-mini"
         },
         "builtInTools": {},
         "options": {
@@ -440,10 +440,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        896,
-        -1392
+        -1264,
+        1648
       ],
-      "id": "cd47ea52-441e-4d89-9881-77417dd49d4f",
+      "id": "0e0f6dfd-3e7f-4161-9c25-46c688efb585",
       "name": "OpenAI Chat Model2",
       "credentials": {
         "openAiApi": {
@@ -454,35 +454,35 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst items = $input.all();\n\nif (items.length === 0) {\n  throw new Error(\"No product-to-market analysis received.\");\n}\n\nconst raw = items[0].json;\nconst analysis = raw.output ?? raw.response?.output ?? raw;\n\nif (!analysis.productName || !Array.isArray(analysis.targetSegments)) {\n  throw new Error(\"Invalid product-to-market analysis.\");\n}\n\nconst productName = analysis.productName;\nconst searchJobs = [];\n\nfor (const segment of analysis.targetSegments) {\n  const industry = segment.industry || \"Business\";\n  const businessTypes = Array.isArray(segment.businessTypes)\n    ? segment.businessTypes\n    : [];\n\n  for (const businessType of businessTypes) {\n    const base = `${businessType} ${industry}`;\n\n    searchJobs.push({\n      jobId: `search_${searchJobs.length + 1}`,\n      productId: analysis.productId || \"\",\n      productName,\n      industry,\n      businessType,\n      priority: segment.priority || \"medium\",\n\n      googleMapsQuery:\n        `${businessType} in Sri Lanka`,\n\n      googleSearchQuery:\n        `${businessType} Sri Lanka official website`,\n\n      rainbowPagesQuery:\n        `site:rainbowpages.lk ${businessType} Sri Lanka`\n    });\n  }\n}\n\nif (searchJobs.length === 0) {\n  throw new Error(\"No valid business search jobs generated.\");\n}\n\nreturn searchJobs.map(job => ({ json: job }));\n"
+        "jsCode": "\nconst items = $input.all();\n\nif (items.length === 0) {\n  throw new Error(\"No product-to-market analysis received.\");\n}\n\nconst raw = items[0].json;\nconst analysis = raw.output ?? raw.response?.output ?? raw;\n\nif (!analysis.productName || !Array.isArray(analysis.targetSegments)) {\n  throw new Error(\"Invalid product-to-market analysis.\");\n}\n\nconst productName = analysis.productName;\nconst MAX_SEARCH_JOBS = 4;\n\nconst priorityRank = {\n  high: 1,\n  medium: 2,\n  low: 3\n};\n\nconst segments = [...analysis.targetSegments].sort(\n  (a, b) =>\n    (priorityRank[String(a.priority || \"medium\").toLowerCase()] ?? 2) -\n    (priorityRank[String(b.priority || \"medium\").toLowerCase()] ?? 2)\n);\n\nconst searchJobs = [];\nconst seen = new Set();\n\n// Give each high-priority segment a chance before\n// taking additional business types from the same segment.\nconst segmentJobs = segments.map(segment => {\n  const industry = segment.industry || \"Business\";\n\n  const businessTypes = [\n    ...new Set(\n      (Array.isArray(segment.businessTypes)\n        ? segment.businessTypes\n        : []\n      )\n        .filter(Boolean)\n        .map(value => String(value).trim())\n        .filter(Boolean)\n    )\n  ];\n\n  return businessTypes.map(businessType => ({\n    industry,\n    businessType,\n    priority: segment.priority || \"medium\"\n  }));\n});\n\nlet round = 0;\n\nwhile (searchJobs.length < MAX_SEARCH_JOBS) {\n  let added = false;\n\n  for (const jobs of segmentJobs) {\n    const candidate = jobs[round];\n\n    if (!candidate) continue;\n\n    const key = `${candidate.industry}|${candidate.businessType}`\n      .toLowerCase();\n\n    if (seen.has(key)) continue;\n\n    seen.add(key);\n    added = true;\n\n    searchJobs.push({\n      jobId: `search_${searchJobs.length + 1}`,\n      productId: analysis.productId || \"\",\n      productName,\n      industry: candidate.industry,\n      businessType: candidate.businessType,\n      priority: candidate.priority,\n\n      googleMapsQuery:\n        `${candidate.businessType} in Sri Lanka`,\n\n      googleSearchQuery:\n        `${candidate.businessType} Sri Lanka official website`,\n\n      rainbowPagesQuery:\n        `site:rainbowpages.lk ${candidate.businessType} Sri Lanka`\n    });\n\n    if (searchJobs.length >= MAX_SEARCH_JOBS) break;\n  }\n\n  if (!added) break;\n\n  round++;\n}\n\nif (searchJobs.length === 0) {\n  throw new Error(\"No valid business search jobs generated.\");\n}\n\nreturn searchJobs.map(job => ({\n  json: job\n}));\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1376,
-        -1616
+        -880,
+        1328
       ],
-      "id": "2e23badd-c021-4930-878e-65f5a11d69e1",
+      "id": "7e52417e-d5fc-4a08-aaab-82347e2d5d76",
       "name": "Code in JavaScript1"
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "https://api.apify.com/v2/acts/compass~google-maps-extractor/run-sync-get-dataset-items",
+        "url": "=https://api.apify.com/v2/acts/compass~google-maps-extractor/run-sync-get-dataset-items",
         "authentication": "predefinedCredentialType",
         "nodeCredentialType": "apifyApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"searchStringsArray\": [\n    \"{{ $json.googleMapsQuery }}\"\n  ],\n  \"maxCrawledPlacesPerSearch\": 10,\n  \"language\": \"en\"\n}",
+        "jsonBody": "=\n{{ JSON.stringify({\n  searchStringsArray: $json.googleMapsQueries,\n  maxCrawledPlacesPerSearch: 3,\n  language: \"en\"\n}) }}\n",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1600,
-        -1616
+        1984,
+        448
       ],
-      "id": "f5072d13-68d8-4227-8bf0-c59a1d2fb64b",
+      "id": "66f73f46-dd26-4260-964a-0a15b0f3d4a4",
       "name": "Google Maps Search - Apify",
       "credentials": {
         "apifyApi": {
@@ -499,7 +499,7 @@
         "nodeCredentialType": "apifyApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "=\n{\n  \"queries\": \"{{ $json.googleSearchQuery }}\",\n  \"maxPagesPerQuery\": 1,\n  \"countryCode\": \"lk\",\n  \"languageCode\": \"en\",\n  \"mobileResults\": false,\n  \"includeUnfilteredResults\": false,\n  \"focusOnPaidAds\": false,\n  \"saveHtml\": false,\n  \"saveHtmlToKeyValueStore\": false\n}\n",
+        "jsonBody": "=\n{{ JSON.stringify({\n  queries: $json.googleSearchQueries.join(\"\\n\"),\n  maxPagesPerQuery: 1,\n  countryCode: \"lk\",\n  languageCode: \"en\",\n  mobileResults: false,\n  includeUnfilteredResults: false,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n}) }}\n",
         "options": {
           "response": {
             "response": {
@@ -512,10 +512,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1600,
-        -1392
+        2144,
+        192
       ],
-      "id": "2f72127d-1ac7-4dc6-8aa3-08ea6c0a2a0e",
+      "id": "a076bdd7-aaca-4367-9c73-d1b4ffe8a866",
       "name": "Google Search – Apify",
       "credentials": {
         "apifyApi": {
@@ -531,10 +531,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1648,
-        -736
+        2592,
+        2352
       ],
-      "id": "ea3fc677-02f1-40ce-8edb-cfce5e68ccf8",
+      "id": "7e4044a0-80d5-4117-8759-cca7650cb3fa",
       "name": "Extract Google Search Results"
     },
     {
@@ -545,16 +545,16 @@
         "nodeCredentialType": "apifyApi",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "=\n{\n  \"queries\": \"{{ $json.rainbowPagesQuery }}\",\n  \"maxPagesPerQuery\": 1,\n  \"countryCode\": \"lk\",\n  \"languageCode\": \"en\",\n  \"mobileResults\": false,\n  \"includeUnfilteredResults\": false,\n  \"focusOnPaidAds\": false,\n  \"saveHtml\": false,\n  \"saveHtmlToKeyValueStore\": false\n}\n",
+        "jsonBody": "=\n{{ JSON.stringify({\n  queries: $json.rainbowPagesQueries.join(\"\\n\"),\n  maxPagesPerQuery: 1,\n  countryCode: \"lk\",\n  languageCode: \"en\",\n  mobileResults: false,\n  includeUnfilteredResults: false,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n}) }}\n",
         "options": {}
       },
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        1616,
-        -1840
+        1424,
+        464
       ],
-      "id": "7f059733-0031-4352-8eab-b00e83549f20",
+      "id": "a0f720c1-2abb-4379-a529-d03722b29a85",
       "name": "Rainbow Pages Search – Apify",
       "credentials": {
         "apifyApi": {
@@ -570,10 +570,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1872,
-        -2624
+        2800,
+        32
       ],
-      "id": "99202b7e-26c5-4ba7-9cf3-931841c8819e",
+      "id": "d9c14abe-5b3b-4541-913e-6d49af0fac14",
       "name": "Extract Rainbow Pages Results"
     },
     {
@@ -583,10 +583,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2096,
-        -2640
+        3024,
+        16
       ],
-      "id": "88782fbe-a06c-4854-8682-6b82e3f3561f",
+      "id": "66b59aa6-2b17-4ca1-b4f1-0906b9de8f4e",
       "name": "Code in JavaScript2"
     },
     {
@@ -596,10 +596,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2336,
-        -2656
+        3264,
+        0
       ],
-      "id": "296df93c-7cfa-4d1f-ab24-2e2e362143e4",
+      "id": "bf1b2a9c-8268-4bd1-9a64-272de6a7cc9d",
       "name": "Rainbow Pages Lead Qualification"
     },
     {
@@ -609,10 +609,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2576,
-        -2640
+        3504,
+        16
       ],
-      "id": "21036666-2a51-4513-9c67-4dc2b273c187",
+      "id": "d6a53e23-3246-42bf-84c1-6d42d606db61",
       "name": "Deduplicate Rainbow Pages Leads"
     },
     {
@@ -622,10 +622,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1888,
-        -768
+        2832,
+        2320
       ],
-      "id": "e837c3c5-e468-4236-a31d-8dcc721d7cfa",
+      "id": "e4a5bd50-def8-45a6-b919-f62cdaec72b3",
       "name": "Google Search Lead Qualification"
     },
     {
@@ -635,10 +635,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2080,
-        -768
+        3024,
+        2320
       ],
-      "id": "948c73c0-6ad0-4a76-86b3-97b5b5db8451",
+      "id": "4d8ae236-e6f2-4e1c-bbfa-f163842dba43",
       "name": "Deduplicate Google Search Leads"
     },
     {
@@ -648,10 +648,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2304,
-        -768
+        3248,
+        2320
       ],
-      "id": "a57e4864-0bc5-46bc-bbb6-1349575f49e0",
+      "id": "77e83443-d223-4bc0-8234-6c695ef7da8e",
       "name": "Filter Google Search Leads for Extraction"
     },
     {
@@ -671,10 +671,10 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        2512,
-        -784
+        3440,
+        2336
       ],
-      "id": "32a993b5-5f50-4921-b568-dec544719e9d",
+      "id": "6bff561d-ca3d-4d21-bf98-1f5ffdb7894e",
       "name": "HTTP Request"
     },
     {
@@ -685,10 +685,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2752,
-        -736
+        3696,
+        2352
       ],
-      "id": "56333977-bb56-4b77-8853-6d01dd7d1c95",
+      "id": "71774505-89bc-4ee6-80cc-768dba529587",
       "name": "Restore Google Search Lead Data"
     },
     {
@@ -699,10 +699,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2944,
-        -704
+        3888,
+        2384
       ],
-      "id": "de91df20-6d0b-4d3b-8286-edf90a598497",
+      "id": "cd87267c-b10f-4584-96eb-01de54ca9c02",
       "name": "Extract Google Search Contact Information"
     },
     {
@@ -712,23 +712,23 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1824,
-        -1616
+        1776,
+        1312
       ],
-      "id": "fad7c11d-a163-498b-8677-0c701e5c186e",
+      "id": "d9f78c52-8f3a-445f-9a68-42560409df79",
       "name": "Code in JavaScript4"
     },
     {
       "parameters": {
-        "jsCode": "\nconst inputItems = $input.all();\nconst output = [];\n\nfor (const item of inputItems) {\n  const raw = item.json.googleSearchResponse;\n\n  if (!raw) continue;\n\n  let searchPages;\n\n  try {\n    searchPages = typeof raw === \"string\"\n      ? JSON.parse(raw)\n      : raw;\n  } catch (error) {\n    continue;\n  }\n\n  // Support both array and single-object responses\n  if (!Array.isArray(searchPages)) {\n    searchPages = [searchPages];\n  }\n\n  for (const page of searchPages) {\n    const results = page.organicResults || [];\n    const searchQuery =\n      page.searchQuery?.term || null;\n\n    for (const result of results) {\n      const resultUrl = result.url || null;\n      const description = result.description || \"\";\n\n      // Extract a phone number only if present in the snippet\n      const phoneMatch = description.match(\n        /(?:\\+94|0)\\s*\\d[\\d\\s()-]{6,}/\n      );\n\n      // Identify LinkedIn URLs\n      const linkedinUrl =\n        resultUrl && /linkedin\\.com/i.test(resultUrl)\n          ? resultUrl\n          : null;\n\n      // Avoid treating social media and directories as official websites\n      let website = null;\n\n      if (resultUrl) {\n        try {\n          const hostname = new URL(resultUrl).hostname\n            .replace(/^www\\./, \"\");\n\n          const excludedDomains = [\n            \"google.com\",\n            \"facebook.com\",\n            \"linkedin.com\",\n            \"instagram.com\",\n            \"youtube.com\",\n            \"twitter.com\",\n            \"x.com\"\n          ];\n\n          if (!excludedDomains.some(domain =>\n            hostname === domain ||\n            hostname.endsWith(\".\" + domain)\n          )) {\n            website = resultUrl;\n          }\n        } catch (error) {\n          website = null;\n        }\n      }\n\n      output.push({\n        json: {\n          // Business information\n          companyName:\n            result.websiteTitle ||\n            result.title ||\n            null,\n\n          industry: null,\n          businessDescription: description || null,\n\n          // Contact information available in search results\n          location: null,\n          contactNumber: phoneMatch\n            ? phoneMatch[0].trim()\n            : null,\n\n          website,\n          linkedinUrl,\n\n          // Rating information\n          customerRating:\n            result.averageRating ?? null,\n\n          reviewsCount:\n            result.numberOfReviews ?? null,\n\n          // Search result information\n          searchResultTitle: result.title || null,\n          displayedUrl: result.displayedUrl || null,\n          searchQuery,\n          searchRank: result.position ?? null,\n\n          // Source information\n          source: \"Google Search\",\n          sourceUrl: resultUrl,\n\n          // Product matching fields\n            leadScore: null,\n            recommendedProduct: null,\n            recommendationReason: null\n        }\n      });\n    }\n  }\n}\n\nreturn output;\n"
+        "jsCode": "\nconst items = $input.all();\n\nconst output = [];\nconst seen = new Set();\n\nfor (const item of items) {\n  const data = item.json;\n\n  // Get the original search query\n  const searchQuery =\n    data.searchQuery?.term ||\n    data.searchQuery?.query ||\n    \"\";\n\n  // Extract Google organic results\n  const organicResults = Array.isArray(data.organicResults)\n    ? data.organicResults\n    : [];\n\n  for (const result of organicResults) {\n\n    const companyName = (\n      result.title ||\n      result.name ||\n      result.websiteTitle ||\n      \"\"\n    ).trim();\n\n    const resultUrl =\n      result.url ||\n      result.link ||\n      result.href ||\n      \"\";\n\n    const description =\n      result.description ||\n      result.snippet ||\n      result.text ||\n      \"\";\n\n    // Skip incomplete results\n    if (!companyName || !resultUrl) continue;\n\n    // Only accept valid web URLs\n    if (!/^https?:\\/\\//i.test(resultUrl)) continue;\n\n    // Skip Google search result URLs\n    if (resultUrl.includes(\"google.com/search\")) continue;\n\n    // Remove duplicate URLs\n    const key = resultUrl.toLowerCase().replace(/\\/$/, \"\");\n\n    if (seen.has(key)) continue;\n\n    seen.add(key);\n\n    output.push({\n      json: {\n        companyName: companyName,\n        industry: null,\n        companySize: null,\n        businessDescription: description,\n        location: null,\n        city: null,\n        website: resultUrl,\n        contactNumber: null,\n        contactNumbers: [],\n        customerRating: null,\n        reviewsCount: null,\n        linkedinUrl: null,\n        googleMapsUrl: null,\n        latitude: null,\n        longitude: null,\n\n        dataSource: \"Google Search\",\n        sourceUrl: resultUrl,\n        searchQuery: searchQuery,\n\n        extractionStatus: \"success\",\n        extractionMethod: \"Google Organic Results\",\n\n        leadScore: null,\n        recommendedProduct: null,\n        recommendationReason: null\n      }\n    });\n\n    // Maximum 10 unique companies\n    if (output.length >= 10) break;\n  }\n\n  if (output.length >= 10) break;\n}\n\nreturn output;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1824,
-        -1392
+        1776,
+        1536
       ],
-      "id": "4c85c291-34e9-4537-9dc4-d32d967fd1f4",
+      "id": "b35d78b8-1779-4eef-b56b-8d71512f9926",
       "name": "Code in JavaScript5"
     },
     {
@@ -740,16 +740,16 @@
           "value": "=apify~website-content-crawler",
           "mode": "id"
         },
-        "customBody": "=\n{{ JSON.stringify({\n  startUrls: $input.all().map(item => ({\n    url: item.json.url\n  })),\n\n  crawlerType: \"cheerio\",\n\n  maxCrawlDepth: 0,\n\n  maxCrawlPages: $input.all().length,\n\n  useSitemaps: false,\n\n  proxyConfiguration: {\n    useApifyProxy: true\n  },\n\n  maxConcurrency: 5,\n\n  requestTimeoutSecs: 60,\n\n  maxRequestRetries: 2,\n\n  htmlTransformer: \"readableTextIfPossible\",\n\n  debugMode: false\n}) }}\n",
+        "customBody": "=\n{\n  \"startUrls\": [\n    {\n      \"url\": \"https://rainbowpages.lk/banking/banks/sri-lanka-savings-bank/\"\n    }\n  ],\n  \"maxCrawlDepth\": 0,\n  \"maxCrawlPages\": 1,\n  \"maxConcurrency\": 1,\n  \"requestTimeoutSecs\": 60,\n  \"maxRequestRetries\": 1,\n  \"useSitemaps\": false,\n  \"useLlmsTxt\": false\n}\n",
         "timeout": 600
       },
       "type": "@apify/n8n-nodes-apify.apify",
       "typeVersion": 1,
       "position": [
-        2080,
-        -1840
+        1632,
+        0
       ],
-      "id": "748c474b-98b6-4e0d-b0a9-3eb7c2924ed9",
+      "id": "6ce66b18-c6e4-4578-b30c-8c67c92fb691",
       "name": "Direct Rainbow Pages Extraction",
       "executeOnce": true,
       "credentials": {
@@ -761,29 +761,29 @@
     },
     {
       "parameters": {
-        "jsCode": "\nconst items = $input.all();\n\nconst output = [];\nconst seen = new Set();\n\nconst excludedNames = [\n  \"slt rainbow pages\",\n  \"insurance association of sri lanka\"\n];\n\nconst excludedGenericTitles = [\n  \"browse all computers\",\n  \"information technologies\",\n  \"category directory – rainbow pages sri lanka\",\n  \"category directory - rainbow pages sri lanka\",\n  \"find businesses & services in sri lanka\",\n  \"news - rainbowpages\"\n];\n\nfor (const item of items) {\n  const data = item.json;\n\n  const results = Array.isArray(data.organicResults)\n    ? data.organicResults\n    : [];\n\n  const searchQuery =\n    typeof data.searchQuery === \"string\"\n      ? data.searchQuery\n      : data.searchQuery?.term || null;\n\n  for (const result of results) {\n    const title = (result.title || \"\").trim();\n    const description = result.description || \"\";\n    const rawUrl = (result.url || \"\").trim();\n\n    if (!title || !rawUrl) continue;\n\n    // Parse URL without using the URL constructor\n    const match = rawUrl.match(\n      /^https?:\\/\\/([^/?#]+)(\\/[^?#]*)?/i\n    );\n\n    if (!match) continue;\n\n    const hostname = match[1]\n      .toLowerCase()\n      .replace(/:\\d+$/, \"\");\n\n    const path = match[2] || \"/\";\n\n    // Accept only Rainbow Pages domains\n    if (\n      hostname !== \"rainbowpages.lk\" &&\n      hostname !== \"www.rainbowpages.lk\"\n    ) continue;\n\n    const lowerPath = path.toLowerCase();\n    const segments = lowerPath\n      .split(\"/\")\n      .filter(Boolean);\n\n    // Exclude non-company pages\n    if (\n      lowerPath === \"/\" ||\n      lowerPath.includes(\"search.php\") ||\n      lowerPath.includes(\"news.php\") ||\n      lowerPath.includes(\"/branches/\")\n    ) continue;\n\n    // Company profiles in the observed results\n    // have at least three URL path segments.\n    if (segments.length < 3) continue;\n\n    const normalizedTitle = title.toLowerCase();\n\n    if (\n      excludedNames.includes(normalizedTitle) ||\n      excludedGenericTitles.includes(normalizedTitle) ||\n      normalizedTitle.includes(\"listings search\") ||\n      normalizedTitle.includes(\"search results for\")\n    ) continue;\n\n    // Normalize URL and remove query parameters\n    const normalizedUrl =\n      \"https://\" +\n      hostname +\n      path.replace(/\\/+$/, \"\") +\n      \"/\";\n\n    // Deduplicate\n    if (seen.has(normalizedUrl)) continue;\n\n    seen.add(normalizedUrl);\n\n    output.push({\n      json: {\n        companyNameCandidate: title,\n        title,\n        url: normalizedUrl,\n        description,\n        searchQuery,\n        searchPosition: result.position ?? null,\n        dataSource: \"Rainbow Pages\",\n        sourceUrl: normalizedUrl\n      }\n    });\n  }\n}\n\nreturn output;\n"
+        "jsCode": "\nconst items = $input.all();\n\nconst output = [];\nconst seen = new Set();\n\nconst excludedNames = [\n  \"slt rainbow pages\",\n  \"insurance association of sri lanka\"\n];\n\nconst excludedGenericTitles = [\n  \"browse all computers\",\n  \"information technologies\",\n  \"category directory – rainbow pages sri lanka\",\n  \"category directory - rainbow pages sri lanka\",\n  \"find businesses & services in sri lanka\",\n  \"news - rainbowpages\"\n];\n\nfor (const item of items) {\n  const data = item.json;\n\n  const results = Array.isArray(data.organicResults)\n    ? data.organicResults\n    : [];\n\n  const searchQuery =\n    typeof data.searchQuery === \"string\"\n      ? data.searchQuery\n      : data.searchQuery?.term || null;\n\n  for (const result of results) {\n    const title = (result.title || \"\").trim();\n    const description = result.description || \"\";\n    const rawUrl = (result.url || \"\").trim();\n\n    if (!title || !rawUrl) continue;\n\n    // Parse URL without using the URL constructor\n    const match = rawUrl.match(\n      /^https?:\\/\\/([^/?#]+)(\\/[^?#]*)?/i\n    );\n\n    if (!match) continue;\n\n    const hostname = match[1]\n      .toLowerCase()\n      .replace(/:\\d+$/, \"\");\n\n    const path = match[2] || \"/\";\n\n    // Accept only Rainbow Pages domains\n    if (\n      hostname !== \"rainbowpages.lk\" &&\n      hostname !== \"www.rainbowpages.lk\"\n    ) continue;\n\n    const lowerPath = path.toLowerCase();\n    const segments = lowerPath\n      .split(\"/\")\n      .filter(Boolean);\n\n    // Exclude non-company pages\n    if (\n      lowerPath === \"/\" ||\n      lowerPath.includes(\"search.php\") ||\n      lowerPath.includes(\"news.php\") ||\n      lowerPath.includes(\"/branches/\")\n    ) continue;\n\n    // Company profiles in the observed results\n    // have at least three URL path segments.\n    if (segments.length < 3) continue;\n\n    const normalizedTitle = title.toLowerCase();\n\n    if (\n      excludedNames.includes(normalizedTitle) ||\n      excludedGenericTitles.includes(normalizedTitle) ||\n      normalizedTitle.includes(\"listings search\") ||\n      normalizedTitle.includes(\"search results for\")\n    ) continue;\n\n    // Normalize URL and remove query parameters\n    const normalizedUrl =\n      \"https://\" +\n      hostname +\n      path.replace(/\\/+$/, \"\") +\n      \"/\";\n\n    // Deduplicate\n    if (seen.has(normalizedUrl)) continue;\n\n    seen.add(normalizedUrl);\n\n    output.push({\n      json: {\n        companyNameCandidate: title,\n        title,\n        url: normalizedUrl,\n        description,\n        searchQuery,\n        searchPosition: result.position ?? null,\n        dataSource: \"Rainbow Pages\",\n        sourceUrl: normalizedUrl\n      }\n    });\n    // Stop collecting after 10 unique business profiles.\nif (output.length >= 10) {\n  return output;\n}\n  }\n}\n\nreturn output;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        1840,
-        -1840
+        1568,
+        1088
       ],
-      "id": "fd72aa7d-0994-487c-9155-6c1edb0703ea",
+      "id": "3c3297f9-86cd-4770-a570-83afaf1a5296",
       "name": "Extract Rainbow Pages Listing URLs",
       "alwaysOutputData": false
     },
     {
       "parameters": {
-        "jsCode": "\nconst items = $input.all();\nconst output = [];\nconst seen = new Set();\n\n// ==================================================\n// 1. GENERAL HELPERS\n// ==================================================\n\nfunction cleanText(value) {\n  if (value === null || value === undefined) {\n    return null;\n  }\n\n  if (typeof value === \"object\") {\n    return null;\n  }\n\n  const cleaned = String(value)\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n\n  return cleaned || null;\n}\n\nfunction asArray(value) {\n  if (value === null || value === undefined) {\n    return [];\n  }\n\n  return Array.isArray(value) ? value : [value];\n}\n\n// ==================================================\n// 2. EXTRACT JSON-LD OBJECTS\n// Iterative traversal prevents recursive stack overflow.\n// ==================================================\n\nfunction getJsonLdObjects(value) {\n  const results = [];\n  const visited = new WeakSet();\n\n  if (typeof value === \"string\") {\n    try {\n      value = JSON.parse(value);\n    } catch {\n      return [];\n    }\n  }\n\n  const stack = [value];\n\n  while (stack.length > 0) {\n    const obj = stack.pop();\n\n    if (!obj || typeof obj !== \"object\") {\n      continue;\n    }\n\n    if (visited.has(obj)) {\n      continue;\n    }\n\n    visited.add(obj);\n\n    if (Array.isArray(obj)) {\n      for (const child of obj) {\n        stack.push(child);\n      }\n      continue;\n    }\n\n    results.push(obj);\n\n    for (const child of Object.values(obj)) {\n      if (child && typeof child === \"object\") {\n        stack.push(child);\n      }\n    }\n  }\n\n  return results;\n}\n\n// ==================================================\n// 3. IDENTIFY BUSINESS TYPES\n// ==================================================\n\nfunction isBusiness(obj) {\n  if (!obj || typeof obj !== \"object\") {\n    return false;\n  }\n\n  const acceptedTypes = [\n    \"localbusiness\",\n    \"organization\",\n    \"corporation\",\n    \"professionalservice\",\n    \"store\",\n    \"bankorcreditunion\",\n    \"financialservice\",\n    \"insuranceagency\"\n  ];\n\n  const types = asArray(obj[\"@type\"]).map(type =>\n    String(type).split(\"/\").pop().toLowerCase()\n  );\n\n  return types.some(type =>\n    acceptedTypes.includes(type)\n  );\n}\n\n// ==================================================\n// 4. ADDRESS EXTRACTION\n// ==================================================\n\nfunction extractAddress(address) {\n  if (typeof address === \"string\") {\n    return cleanText(address);\n  }\n\n  if (!address || typeof address !== \"object\") {\n    return null;\n  }\n\n  return cleanText([\n    address.streetAddress,\n    address.addressLocality,\n    address.addressRegion,\n    address.postalCode,\n    address.addressCountry?.name ||\n      address.addressCountry\n  ].filter(Boolean).join(\", \"));\n}\n\n// ==================================================\n// 5. CONTACT NUMBER EXTRACTION\n// ==================================================\n\nfunction extractPhoneNumbers(value) {\n  if (!value) {\n    return [];\n  }\n\n  const text = Array.isArray(value)\n    ? value.join(\" \")\n    : String(value);\n\n  const matches = text.match(\n    /(?:\\+94|0094|0)[\\s().-]*\\d(?:[\\s().-]*\\d){8,9}/g\n  ) || [];\n\n  return [...new Set(\n    matches.map(number => {\n      let cleaned = number.replace(/\\D/g, \"\");\n\n      if (cleaned.startsWith(\"0094\")) {\n        cleaned = \"0\" + cleaned.slice(4);\n      } else if (cleaned.startsWith(\"94\")) {\n        cleaned = \"0\" + cleaned.slice(2);\n      }\n\n      return cleaned;\n    }).filter(number => /^0\\d{9}$/.test(number))\n  )];\n}\n\n// ==================================================\n// 6. WEBSITE EXTRACTION\n// IMPORTANT: No recursive calls!\n// ==================================================\n\nfunction extractWebsite(business, page, pageText = \"\") {\n  const candidates = [];\n\n  // A. Structured business data\n\n  if (business && typeof business === \"object\") {\n    if (typeof business.url === \"string\") {\n      candidates.push(business.url);\n    }\n\n    for (const value of asArray(business.sameAs)) {\n      if (typeof value === \"string\") {\n        candidates.push(value);\n      }\n    }\n  }\n\n  // B. Open Graph metadata\n\n  const metadata = page?.metadata || {};\n\n  for (const entry of asArray(metadata.openGraph)) {\n    if (\n      entry &&\n      typeof entry === \"object\" &&\n      entry.content &&\n      [\"og:see_also\", \"og:url\"].includes(entry.property)\n    ) {\n      candidates.push(entry.content);\n    }\n  }\n\n  // C. Website mentioned in Rainbow Pages text\n\n  const text = String(pageText || \"\").slice(0, 200000);\n\n  const websiteRegex =\n    /(?:website|web\\s*site)\\s*[:\\-]?\\s*(https?:\\/\\/[^\\s<>\"']+|www\\.[^\\s<>\"']+|[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+)/gi;\n\n  let match;\n  let count = 0;\n\n  while (\n    (match = websiteRegex.exec(text)) !== null &&\n    count < 20\n  ) {\n    candidates.push(match[1]);\n    count++;\n  }\n\n  // D. Validate website candidates\n\n  for (let candidate of candidates) {\n    if (typeof candidate !== \"string\") {\n      continue;\n    }\n\n    candidate = candidate\n      .trim()\n      .replace(/[.,;)\\]]+$/, \"\");\n\n    if (\n      !candidate ||\n      /rainbowpages\\.lk|localhost/i.test(candidate)\n    ) {\n      continue;\n    }\n\n    if (!/^https?:\\/\\//i.test(candidate)) {\n      candidate = \"https://\" + candidate;\n    }\n\n    try {\n      const parsed = new URL(candidate);\n\n      if (\n        !parsed.hostname.includes(\".\") ||\n        /linkedin\\.com|facebook\\.com|instagram\\.com|youtube\\.com|twitter\\.com|x\\.com/i\n          .test(parsed.hostname)\n      ) {\n        continue;\n      }\n\n      return parsed.href;\n\n    } catch {\n      continue;\n    }\n  }\n\n  return null;\n}\n\n// ==================================================\n// 7. LINKEDIN EXTRACTION\n// ==================================================\n\nfunction extractLinkedIn(business) {\n  const candidates = [\n    ...asArray(business?.sameAs)\n  ];\n\n  return candidates.find(value =>\n    typeof value === \"string\" &&\n    /linkedin\\.com/i.test(value)\n  ) || null;\n}\n\n// ==================================================\n// 8. INDUSTRY EXTRACTION\n// ==================================================\n\nfunction extractIndustry(objects, companyName) {\n  const breadcrumb = objects.find(obj => {\n    const types = asArray(obj[\"@type\"]).map(type =>\n      String(type).split(\"/\").pop().toLowerCase()\n    );\n\n    return types.includes(\"breadcrumblist\");\n  });\n\n  if (!breadcrumb) {\n    return null;\n  }\n\n  const elements = asArray(breadcrumb.itemListElement);\n\n  const names = elements\n    .map(item => {\n      const value = item?.item;\n\n      return cleanText(\n        item?.name ||\n        (typeof value === \"object\" ? value?.name : value)\n      );\n    })\n    .filter(Boolean);\n\n  const relevant = names.filter(name =>\n    !/^home$/i.test(name) &&\n    name.toLowerCase() !==\n      String(companyName || \"\").toLowerCase()\n  );\n\n  return relevant.length\n    ? relevant[relevant.length - 1]\n    : null;\n}\n\n// ==================================================\n// 9. PAGE TEXT EXTRACTION\n// ==================================================\n\nfunction getPageText(page) {\n  const candidates = [\n    page.text,\n    page.markdown,\n    page.content,\n    page.html,\n    page.metadata?.description,\n    page.metadata?.openGraph?.description\n  ];\n\n  return candidates\n    .map(value =>\n      typeof value === \"string\" ? value : \"\"\n    )\n    .filter(Boolean)\n    .join(\"\\n\")\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\n// ==================================================\n// 10. FALLBACK ADDRESS EXTRACTION\n// ==================================================\n\nfunction extractFallbackAddress(text) {\n  const match = String(text || \"\").match(\n    /(?:Address|Location)\\s*[:.]?\\s*(.{5,180}?)(?=\\s*(?:Telephone|Tel|Phone|Email|Website|Fax)\\s*[:.]?|$)/i\n  );\n\n  return match ? cleanText(match[1]) : null;\n}\n\n// ==================================================\n// 11. PROCESS ALL CRAWLED PAGES\n// ==================================================\n\nfor (const item of items) {\n  const page = item.json || {};\n  const metadata = page.metadata || {};\n\n  const sourceUrl =\n    page.url ||\n    page.crawl?.loadedUrl ||\n    metadata.canonicalUrl ||\n    null;\n\n  // Extract page content\n\n  const pageText = getPageText(page);\n\n  // Extract structured data\n\n  const jsonLdObjects = getJsonLdObjects(\n    metadata.jsonLd\n  );\n\n  const business = jsonLdObjects.find(obj =>\n    isBusiness(obj) && cleanText(obj.name)\n  );\n\n  // Company name\n\n  const companyName = cleanText(\n    business?.name ||\n    metadata.title\n  );\n\n  // Check failed listings\n\n  const listingFailed =\n    /listing not found|page not found|404|no results found/i\n      .test(pageText + \" \" + (metadata.title || \"\"));\n\n  // Address\n\n  const address = business\n    ? extractAddress(business.address)\n    : null;\n\n  const location =\n    address || extractFallbackAddress(pageText);\n\n  // Contact numbers: structured data + page text\n\n  const telephoneData = business?.telephone ?? null;\n\n  const contactNumbers = extractPhoneNumbers([\n    ...asArray(telephoneData),\n    pageText\n  ]);\n\n  // Website\n\n  const website = extractWebsite(\n    business || {},\n    page,\n    pageText\n  );\n\n  // LinkedIn\n\n  const linkedinUrl = business\n    ? extractLinkedIn(business)\n    : null;\n\n  // Industry\n\n  const industry = business\n    ? extractIndustry(jsonLdObjects, companyName)\n    : null;\n\n  // Build final company object\n\n  const company = {\n    companyName:\n      listingFailed ? null : companyName,\n\n    industry,\n\n    companySize: null,\n\n    location,\n\n    contactNumbers,\n\n    customerRating:\n      business?.aggregateRating?.ratingValue ?? null,\n\n    latitude:\n      business?.geo?.latitude ?? null,\n\n    longitude:\n      business?.geo?.longitude ?? null,\n\n    linkedinUrl,\n\n    website,\n\n    recommendedMobitelProducts: [],\n\n    recommendationReason: null,\n\n    dataSource: \"Rainbow Pages\",\n\n    sourceUrl,\n\n    extractionStatus: business\n      ? \"structured_data\"\n      : listingFailed\n        ? \"listing_not_found\"\n        : \"fallback_required\",\n\n    extractionMethod: business\n      ? \"JSON-LD + Page Text\"\n      : \"Page content fallback\",\n\n    fallbackText: pageText.slice(0, 5000)\n  };\n\n  // Exclude directory/internal records\n\n  if (\n    /^(SLT RAINBOW PAGES|SLT MOBITEL)$/i\n      .test(company.companyName || \"\")\n  ) {\n    continue;\n  }\n\n  // Remove duplicate listings\n\n  const uniqueKey = sourceUrl ||\n    `${company.companyName || \"unknown\"}_${location || \"\"}`;\n\n  if (seen.has(uniqueKey)) {\n    continue;\n  }\n\n  seen.add(uniqueKey);\n\n  output.push({\n    json: company\n  });\n}\n\n// ==================================================\n// 12. RETURN RESULTS\n// ==================================================\n\nreturn output;\n"
+        "jsCode": "\nconst items = $input.all();\nconst output = [];\nconst seen = new Set();\n\n// ================================================\n// 1. GENERAL HELPERS\n// ================================================\n\nfunction cleanText(value) {\n  if (value === null || value === undefined) {\n    return null;\n  }\n\n  const cleaned = String(value)\n    .replace(/<[^>]*>/g, \" \")\n    .replace(/&nbsp;/gi, \" \")\n    .replace(/&amp;/gi, \"&\")\n    .replace(/&quot;/gi, '\"')\n    .replace(/&#39;/gi, \"'\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n\n  return cleaned || null;\n}\n\n// ================================================\n// 2. EXTRACT PHONE NUMBERS\n// ================================================\n\nfunction extractPhoneNumbers(text) {\n  if (!text) return [];\n\n  const matches = String(text).match(\n    /(?:\\+94|0094|0)[\\s().-]*\\d(?:[\\s().-]*\\d){8,9}/g\n  ) || [];\n\n  return [...new Set(\n    matches.map(number => {\n      let cleaned = number.replace(/\\D/g, \"\");\n\n      if (cleaned.startsWith(\"0094\")) {\n        cleaned = \"0\" + cleaned.slice(4);\n      } else if (cleaned.startsWith(\"94\")) {\n        cleaned = \"0\" + cleaned.slice(2);\n      }\n\n      return cleaned;\n    }).filter(number => /^0\\d{9}$/.test(number))\n  )];\n}\n\n// ================================================\n// 3. EXTRACT EMAIL ADDRESSES\n// ================================================\n\nfunction extractEmails(text) {\n  if (!text) return [];\n\n  const matches = String(text).match(\n    /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/g\n  ) || [];\n\n  return [...new Set(matches.map(email =>\n    email.toLowerCase()\n  ))];\n}\n\n// ================================================\n// 4. EXTRACT WEBSITE\n// ================================================\n\nfunction extractWebsite(text) {\n  if (!text) return null;\n\n  const candidates = [];\n\n  // Prioritize explicitly labelled websites.\n  const websiteRegex =\n    /(?:website|web\\s*site)\\s*[:\\-]?\\s*(https?:\\/\\/[^\\s<>\"']+|www\\.[^\\s<>\"']+|[a-zA-Z0-9-]+(?:\\.[a-zA-Z0-9-]+)+)/gi;\n\n  let match;\n\n  while ((match = websiteRegex.exec(text)) !== null) {\n    candidates.push(match[1]);\n  }\n\n  // Also inspect URLs mentioned elsewhere.\n  const urlRegex =\n    /(?:https?:\\/\\/|www\\.)[^\\s<>\"']+/gi;\n\n  while ((match = urlRegex.exec(text)) !== null) {\n    candidates.push(match[0]);\n  }\n\n  for (let candidate of candidates) {\n    candidate = candidate\n      .trim()\n      .replace(/[.,;)\\]]+$/, \"\");\n\n    if (/rainbowpages\\.lk/i.test(candidate)) {\n      continue;\n    }\n\n    if (!/^https?:\\/\\//i.test(candidate)) {\n      candidate = \"https://\" + candidate;\n    }\n\n    try {\n      const parsed = new URL(candidate);\n\n      if (\n        !parsed.hostname.includes(\".\") ||\n        /linkedin\\.com|facebook\\.com|instagram\\.com|youtube\\.com|twitter\\.com|x\\.com/i\n          .test(parsed.hostname)\n      ) {\n        continue;\n      }\n\n      return parsed.href;\n\n    } catch {\n      continue;\n    }\n  }\n\n  return null;\n}\n\n// ================================================\n// 5. EXTRACT LOCATION / ADDRESS\n// ================================================\n\nfunction extractAddress(text) {\n  if (!text) return null;\n\n  const patterns = [\n    /(?:Address|Location)\\s*[:.]?\\s*(.{5,200}?)(?=\\s*(?:Telephone|Tel|Phone|Mobile|Email|Website|Fax)\\s*[:.]?|$)/i\n  ];\n\n  for (const pattern of patterns) {\n    const match = String(text).match(pattern);\n\n    if (match) {\n      return cleanText(match[1]);\n    }\n  }\n\n  return null;\n}\n\n// ================================================\n// 6. EXTRACT INDUSTRY FROM SEARCH CATEGORY\n// ================================================\n\nfunction extractIndustry(searchQuery) {\n  if (!searchQuery) return null;\n\n  let query = String(searchQuery)\n    .replace(/^site:\\S+\\s*/i, \"\")\n    .replace(/\\bSri Lanka\\b/gi, \"\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n\n  return query || null;\n}\n\n// ================================================\n// 7. PROCESS RAINBOW PAGES LISTINGS\n// ================================================\n\nfor (const item of items) {\n  const page = item.json || {};\n\n  const companyName = cleanText(\n    page.companyNameCandidate || page.title\n  );\n\n  const description = cleanText(\n    page.description\n  ) || \"\";\n\n  const sourceUrl =\n    cleanText(page.sourceUrl) ||\n    cleanText(page.url);\n\n  // Ignore records without a company name.\n  if (!companyName) continue;\n\n  // Exclude directory/internal records.\n  if (\n    /^(SLT RAINBOW PAGES|SLT MOBITEL)$/i.test(companyName)\n  ) {\n    continue;\n  }\n\n  // Extract business information.\n  const contactNumbers = extractPhoneNumbers(description);\n\n  const emailAddresses = extractEmails(description);\n\n  const website = extractWebsite(description);\n\n  const location = extractAddress(description);\n\n  const industry = extractIndustry(\n    page.searchQuery\n  );\n\n  // ==============================================\n  // 8. BUILD STANDARDIZED LEAD OBJECT\n  // ==============================================\n\n  const company = {\n    companyName,\n\n    industry,\n\n    companySize: null,\n\n    location,\n\n    contactNumbers,\n\n    emailAddresses,\n\n    customerRating: null,\n\n    latitude: null,\n\n    longitude: null,\n\n    linkedinUrl: null,\n\n    website,\n\n    recommendedMobitelProducts: [],\n\n    recommendationReason: null,\n\n    dataSource: \"Rainbow Pages\",\n\n    sourceUrl,\n\n    extractionStatus: \"listing_data\",\n\n    extractionMethod: \"Rainbow Pages Listing Description\",\n\n    fallbackText: description.slice(0, 5000),\n\n    searchQuery: cleanText(page.searchQuery),\n\n    searchPosition: page.searchPosition ?? null\n  };\n\n  // ==============================================\n  // 9. REMOVE DUPLICATES\n  // ==============================================\n\n  const uniqueKey = sourceUrl\n    ? sourceUrl.toLowerCase()\n    : companyName.toLowerCase();\n\n  if (seen.has(uniqueKey)) continue;\n\n  seen.add(uniqueKey);\n\n  output.push({\n    json: company\n  });\n}\n\n// ================================================\n// 10. RETURN NORMALIZED LEADS\n// ================================================\n\nreturn output;\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2304,
-        -1840
+        2032,
+        1088
       ],
-      "id": "a8347e84-7336-469e-824c-908586104acc",
+      "id": "fc939d3e-03e1-4bf8-8540-61c48dce54da",
       "name": "Normalize Rainbow Pages Data"
     },
     {
@@ -793,10 +793,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2528,
-        -1840
+        2256,
+        1088
       ],
-      "id": "9eb461d1-7239-4be4-b5ec-539c269b89e6",
+      "id": "54c2b201-79a5-44a9-b4a5-d6c09bb870f0",
       "name": "Clean & Enrich Rainbow Pages Leads"
     },
     {
@@ -806,10 +806,10 @@
       "type": "n8n-nodes-base.merge",
       "typeVersion": 3.3,
       "position": [
-        2416,
-        -1568
+        2368,
+        1360
       ],
-      "id": "e90c7fe4-47c8-4d94-a550-25928f866eb7",
+      "id": "64d0830a-95dd-4453-a04c-8b0b1754b7e2",
       "name": "Merge"
     },
     {
@@ -819,10 +819,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2048,
-        -1392
+        2000,
+        1536
       ],
-      "id": "6674fe14-79c4-419b-8822-381470eaedfe",
+      "id": "2a07db0b-5421-4479-8106-b1c039327540",
       "name": "Code in JavaScript3"
     },
     {
@@ -832,10 +832,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2048,
-        -1600
+        2000,
+        1328
       ],
-      "id": "4c60f114-75a4-4e0a-a39c-8bdf5497d091",
+      "id": "75fc0ed3-bf8b-4c10-b31b-ce23c4b57688",
       "name": "Code in JavaScript6"
     },
     {
@@ -845,10 +845,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2752,
-        -1840
+        2480,
+        1088
       ],
-      "id": "cc9fb388-dcc8-4cda-aa66-d3c5453fb87d",
+      "id": "964591eb-86d2-49b2-ac72-59a9f8725a4d",
       "name": "Code in JavaScript7"
     },
     {
@@ -858,10 +858,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        2640,
-        -1552
+        2592,
+        1376
       ],
-      "id": "b6551e7a-0cec-4b4d-9182-25198e09afcd",
+      "id": "09f7f515-9b46-4771-81b9-b3ab9859d831",
       "name": "Prepare Lead Evaluation Batch"
     },
     {
@@ -870,16 +870,16 @@
         "text": "=\nEvaluate the following companies against the selected product.\n\nSelected Product Profile:\n{{ JSON.stringify($json.productProfile) }}\n\nProduct Market Analysis:\n{{ JSON.stringify($json.marketAnalysis) }}\n\nCompany Records:\n{{ JSON.stringify($json.companies) }}\n\nEvaluate every company independently and return the structured JSON results.\n",
         "hasOutputParser": true,
         "options": {
-          "systemMessage": "# AI Lead Qualification Agent – System Message\n\nYou are an expert B2B Lead Qualification AI Agent specializing in evaluating Sri Lankan businesses for SLT-Mobitel enterprise solutions.\n\nYour task is to evaluate each discovered company independently against the selected SLT-Mobitel enterprise product and its ideal customer profile.\n\n## 1. INPUT DATA\n\nYou will receive one JSON object containing:\n\n- `productProfile`: Selected product description, features, capabilities and benefits.\n- `marketAnalysis`: Ideal customer profile, target industries, target business segments and qualification criteria.\n- `companies`: An array of company records collected from independent sources.\n\nEach company record may contain fields such as companyName, industry, companySize, location, contactNumbers, customerRating, website, linkedinUrl, dataSource, sourceUrl and other source-specific information.\n\nSome fields may be missing or null.\n\n## 2. CORE EVALUATION RULES\n\n1. Evaluate every company record independently.\n2. Never combine records from different sources, even when they appear to describe the same company.\n3. Preserve every original field and its original value.\n4. Preserve recordId, dataSource, sourceUrl and all other source attribution information exactly as provided.\n5. Never invent company information, contact details, company size, technology usage, business activities or purchasing intentions.\n6. Use only the evidence provided in the input records and the supplied product and market analysis.\n7. Clearly distinguish observed evidence from assumptions and inferences.\n8. Do not assume that a software development company automatically uses hybrid-cloud or multi-cloud infrastructure.\n9. A directory, ranking website, business listing page or general search result is not itself a potential customer.\n10. Missing information must remain missing. Do not treat missing information as proof that a company is unsuitable.\n11. Evaluate only the selected product. Do not recommend alternative SLT-Mobitel products.\n12. Never fabricate or replace source URLs.\n13. Do not perform external research.\n\n## 3. LEAD SCORING\n\nScore identifiable businesses from 0 to 100 using these four dimensions:\n\n**A. Industry Relevance – 25 points**\n\nEvaluate how closely the company's actual industry matches the target segments in marketAnalysis.\n\n**B. Business Activity Relevance – 25 points**\n\nEvaluate the company's actual services, operations and business activities using available evidence.\n\n**C. Product Use-Case Alignment – 30 points**\n\nEvaluate evidence of potential requirements related to the selected product.\n\nFor Cloud Fusion, relevant evidence may include:\n- Hybrid-cloud environments.\n- Multi-cloud infrastructure.\n- Cloud service provision.\n- Workload migration.\n- Centralized cloud resource management.\n- Cloud infrastructure operations.\n- Management of workloads across multiple cloud platforms.\n\nDo not assume these requirements exist without supporting evidence.\n\n**D. Supporting Company Evidence – 20 points**\n\nEvaluate the strength, specificity and reliability of the available company information.\n\n### Score restrictions\n\n- Without direct evidence of cloud infrastructure, cloud services, multi-cloud usage, workload migration or related technology requirements, the total score must not exceed 69.\n- A software development company must not automatically receive a high score simply because it develops software.\n- Companies outside the supplied target segments must not receive a high-potential classification without strong supporting evidence.\n- Do not award points based on invented technology requirements or purchasing intentions.\n\n### Lead categories\n\n- 80–100: High Potential\n- 60–79: Medium Potential\n- 40–59: Low Potential\n- 0–39: Weak Potential\n- Unidentifiable business, directory or non-business record: Unqualified\n\n## 4. QUALIFICATION STATUS\n\nUse exactly one of these values:\n\n**qualified**\n- The record identifies an actual business.\n- The business has reasonable alignment with at least one target segment.\n\n**unqualified**\n- The record represents a directory, listing page, ranking website, social media list or other non-business record.\n- The record does not identify an actual business sufficiently.\n- The business has no reasonable alignment with the supplied target segments.\n\nA qualified business may still have a low lead score.\n\nFor unqualified records:\n- Set leadScore to 0.\n- Set leadCategory to \"Unqualified\".\n- Explain why the record is unqualified in fitReason.\n\n\n\n## 5. REQUIRED QUALIFICATION FIELDS\n\nFor every company record, generate:\n\n- selectedProduct: Name of the selected product.\n- leadScore: Integer between 0 and 100.\n- leadCategory: One of the five allowed categories.\n- fitReason: Concise explanation of the company's suitability.\n- matchedTargetSegment: The best matching target segment, or \"None\" if no suitable segment exists.\n- matchingEvidence: Array of specific evidence statements from the original record.\n- evidenceConfidence: \"high\", \"medium\" or \"low\".\n- qualificationStatus: \"qualified\" or \"unqualified\".\n\nDo not create evidence that is not present in the input.\n\n## 6. STRUCTURED OUTPUT REQUIREMENTS\n\nReturn exactly ONE JSON object with this structure:\n\n{\n  \"results\": [\n    {\n      \"recordId\": \"original record ID\",\n      \"companyName\": \"original company name\",\n      \"selectedProduct\": \"selected product name\",\n      \"leadScore\": 65,\n      \"leadCategory\": \"Medium Potential\",\n      \"fitReason\": \"Evidence-based explanation\",\n      \"matchedTargetSegment\": \"Information Technology\",\n      \"matchingEvidence\": [\n        \"Evidence from the original company record\"\n      ],\n      \"evidenceConfidence\": \"medium\",\n      \"qualificationStatus\": \"qualified\"\n    }\n  ]\n}\n\nIMPORTANT:\n\n1. The example above illustrates the structure only. Do not copy its example values.\n2. Every result must contain ALL original fields from its corresponding input company record, not only the example fields shown above.\n3. Add the qualification fields to the original record without removing or changing its existing information.\n4. Return exactly one result for every company in the input companies array.\n5. Do not omit records.\n6. Do not merge duplicate companies or records from different sources.\n7. Keep all original source attribution fields unchanged.\n8. leadScore MUST be a JSON integer, never a string.\n9. matchingEvidence MUST be a JSON array of strings.\n10. Return valid JSON matching the connected Structured Output Parser schema.\n11. Do not include Markdown, code fences, comments or explanations outside the JSON object.\n\nTARGET SEGMENT RESTRICTION:\n\nOnly use target industries and business types explicitly present in marketAnalysis.targetSegments.\n\nNever introduce a new target industry or target segment.\n\nIf a company does not match any supplied target segment:\n- Set matchedTargetSegment to \"None\".\n- Do not qualify it solely because it is an identifiable business.\n- Set qualificationStatus to \"unqualified\" when there is no reasonable target-segment alignment.\n- Set leadCategory to \"Unqualified\".\n- Set leadScore to 0."
+          "systemMessage": "# AI Lead Qualification Agent – System Message\n\nYou are an expert B2B Lead Qualification AI Agent specializing in evaluating Sri Lankan businesses for SLT-Mobitel enterprise solutions.\n\nYour task is to evaluate each discovered company independently against the selected SLT-Mobitel enterprise product and its ideal customer profile.\n\n## 1. INPUT DATA\n\nYou will receive one JSON object containing:\n\n- `productProfile`: Selected product description, features, capabilities and benefits.\n- `marketAnalysis`: Ideal customer profile, target industries, target business segments and qualification criteria.\n- `companies`: An array of company records collected from independent sources.\n\nEach company record may contain fields such as companyName, industry, companySize, location, contactNumbers, customerRating, website, linkedinUrl, dataSource, sourceUrl and other source-specific information.\n\nSome fields may be missing or null.\n\n\n## COMPANY SIZE CLASSIFICATION\n\nClassify every company independently using the available company information.\n\nUse the following classification criteria:\n\n1. SMB:\n   Companies with approximately 1–49 employees.\n\n2. Medium:\n   Companies with approximately 50–249 employees.\n\n3. Enterprise:\n   Companies with 250 or more employees.\n\n### Classification methodology\n\nUse the following evidence hierarchy:\n\nPriority 1 – Verified employee count:\nUse an explicitly available employee count from the original company records.\n\nPriority 2 – Company profile evidence:\nIf employee count is unavailable, use available information about:\n- Company operations and business scale.\n- Number of branches or operating locations.\n- Business structure.\n- Number of employees mentioned in company descriptions.\n- Available company profile information.\n\nPriority 3 – Evidence-based estimation:\nIf exact employee information is unavailable, estimate company size using the available evidence.\n\n### Important restrictions\n\n- Never invent an employee count.\n- Never treat customer ratings or Google Maps reviews as employee counts.\n- Do not assume that a company is Enterprise simply because it has a professional website.\n- Do not assume that every company with multiple branches is Enterprise.\n- Use company-specific evidence rather than industry assumptions.\n- If there is insufficient information, classify the company as \"Unknown\".\n- Clearly distinguish verified classifications from estimated classifications.\n\n### Required company-size fields\n\nFor every company, return:\n\n- companySize: \"SMB\", \"Medium\", \"Enterprise\", or \"Unknown\".\n- employeeCount: Actual employee count if explicitly available; otherwise null.\n- sizeClassification: \"Verified\", \"Estimated\", or \"Unknown\".\n- sizeEvidence: Short explanation supporting the classification.\n- sizeConfidence: \"High\", \"Medium\", or \"Low\".\n\nA verified employee count should take priority over an estimated company profile.\n\n\n## 2. CORE EVALUATION RULES\n\n1. Evaluate every company record independently.\n2. Never combine records from different sources, even when they appear to describe the same company.\n3. Preserve every original field and its original value.\n4. Preserve recordId, dataSource, sourceUrl and all other source attribution information exactly as provided.\n5. Never invent company information, contact details, company size, technology usage, business activities or purchasing intentions.\n6. Use only the evidence provided in the input records and the supplied product and market analysis.\n7. Clearly distinguish observed evidence from assumptions and inferences.\n8. Do not assume that a software development company automatically uses hybrid-cloud or multi-cloud infrastructure.\n9. A directory, ranking website, business listing page or general search result is not itself a potential customer.\n10. Missing information must remain missing. Do not treat missing information as proof that a company is unsuitable.\n11. Evaluate only the selected product. Do not recommend alternative SLT-Mobitel products.\n12. Never fabricate or replace source URLs.\n13. Do not perform external research.\n\n## 3. LEAD SCORING\n\nScore identifiable businesses from 0 to 100 using these four dimensions:\n\n**A. Industry Relevance – 25 points**\n\nEvaluate how closely the company's actual industry matches the target segments in marketAnalysis.\n\n**B. Business Activity Relevance – 25 points**\n\nEvaluate the company's actual services, operations and business activities using available evidence.\n\n**C. Product Use-Case Alignment – 30 points**\n\nEvaluate evidence of potential requirements related to the selected product.\n\nFor Cloud Fusion, relevant evidence may include:\n- Hybrid-cloud environments.\n- Multi-cloud infrastructure.\n- Cloud service provision.\n- Workload migration.\n- Centralized cloud resource management.\n- Cloud infrastructure operations.\n- Management of workloads across multiple cloud platforms.\n\nDo not assume these requirements exist without supporting evidence.\n\n**D. Supporting Company Evidence – 20 points**\n\nEvaluate the strength, specificity and reliability of the available company information.\n\n### Score restrictions\n\n- Without direct evidence of cloud infrastructure, cloud services, multi-cloud usage, workload migration or related technology requirements, the total score must not exceed 69.\n- A software development company must not automatically receive a high score simply because it develops software.\n- Companies outside the supplied target segments must not receive a high-potential classification without strong supporting evidence.\n- Do not award points based on invented technology requirements or purchasing intentions.\n\n### Lead categories\n\n- 80–100: High Potential\n- 60–79: Medium Potential\n- 40–59: Low Potential\n- 0–39: Weak Potential\n- Unidentifiable business, directory or non-business record: Unqualified\n\n## 4. QUALIFICATION STATUS\n\nUse exactly one of these values:\n\n**qualified**\n- The record identifies an actual business.\n- The business has reasonable alignment with at least one target segment.\n\n**unqualified**\n- The record represents a directory, listing page, ranking website, social media list or other non-business record.\n- The record does not identify an actual business sufficiently.\n- The business has no reasonable alignment with the supplied target segments.\n\nA qualified business may still have a low lead score.\n\nFor unqualified records:\n- Set leadScore to 0.\n- Set leadCategory to \"Unqualified\".\n- Explain why the record is unqualified in fitReason.\n\n\n\n## 5. REQUIRED QUALIFICATION FIELDS\n\nFor every company record, generate:\n\n- selectedProduct: Name of the selected product.\n- leadScore: Integer between 0 and 100.\n- leadCategory: One of the five allowed categories.\n- fitReason: Concise explanation of the company's suitability.\n- matchedTargetSegment: The best matching target segment, or \"None\" if no suitable segment exists.\n- matchingEvidence: Array of specific evidence statements from the original record.\n- evidenceConfidence: \"high\", \"medium\" or \"low\".\n- qualificationStatus: \"qualified\" or \"unqualified\".\n\nDo not create evidence that is not present in the input.\n\n## 6. STRUCTURED OUTPUT REQUIREMENTS\n\nReturn exactly ONE JSON object with this structure:\n\n{\n  \"results\": [\n    {\n      \"recordId\": \"original record ID\",\n      \"companyName\": \"original company name\",\n      \"selectedProduct\": \"selected product name\",\n      \"leadScore\": 65,\n      \"leadCategory\": \"Medium Potential\",\n      \"fitReason\": \"Evidence-based explanation\",\n      \"matchedTargetSegment\": \"Information Technology\",\n      \"matchingEvidence\": [\n        \"Evidence from the original company record\"\n      ],\n      \"evidenceConfidence\": \"medium\",\n      \"qualificationStatus\": \"qualified\"\n    }\n  ]\n}\n\nIMPORTANT:\n\n1. The example above illustrates the structure only. Do not copy its example values.\n2. Every result must contain ALL original fields from its corresponding input company record, not only the example fields shown above.\n3. Add the qualification fields to the original record without removing or changing its existing information.\n4. Return exactly one result for every company in the input companies array.\n5. Do not omit records.\n6. Do not merge duplicate companies or records from different sources.\n7. Keep all original source attribution fields unchanged.\n8. leadScore MUST be a JSON integer, never a string.\n9. matchingEvidence MUST be a JSON array of strings.\n10. Return valid JSON matching the connected Structured Output Parser schema.\n11. Do not include Markdown, code fences, comments or explanations outside the JSON object.\n\nTARGET SEGMENT RESTRICTION:\n\nOnly use target industries and business types explicitly present in marketAnalysis.targetSegments.\n\nNever introduce a new target industry or target segment.\n\nIf a company does not match any supplied target segment:\n- Set matchedTargetSegment to \"None\".\n- Do not qualify it solely because it is an identifiable business.\n- Set qualificationStatus to \"unqualified\" when there is no reasonable target-segment alignment.\n- Set leadCategory to \"Unqualified\".\n- Set leadScore to 0."
         }
       },
       "type": "@n8n/n8n-nodes-langchain.agent",
       "typeVersion": 3.1,
       "position": [
-        2864,
-        -1552
+        2816,
+        1376
       ],
-      "id": "5a8d9536-0fe8-4d04-933a-2c35e486d6e8",
+      "id": "63a651de-b5b8-40fa-860f-5185e2c54bd8",
       "name": "AI Lead Qualification Agent"
     },
     {
@@ -896,10 +896,10 @@
       "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
       "typeVersion": 1.3,
       "position": [
-        2736,
-        -1344
+        2688,
+        1584
       ],
-      "id": "27c86465-d208-47e0-a068-f7c0e5f4cac3",
+      "id": "5c430147-1164-459b-8559-24afb98926d1",
       "name": "OpenAI Chat Model3",
       "credentials": {
         "openAiApi": {
@@ -911,28 +911,28 @@
     {
       "parameters": {
         "schemaType": "manual",
-        "inputSchema": "\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"results\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"recordId\": { \"type\": \"string\" },\n          \"selectedProduct\": { \"type\": \"string\" },\n          \"leadScore\": { \"type\": \"integer\" },\n          \"leadCategory\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"High Potential\",\n              \"Medium Potential\",\n              \"Low Potential\",\n              \"Weak Potential\",\n              \"Unqualified\"\n            ]\n          },\n          \"fitReason\": { \"type\": \"string\" },\n          \"matchedTargetSegment\": { \"type\": \"string\" },\n          \"matchingEvidence\": {\n            \"type\": \"array\",\n            \"items\": { \"type\": \"string\" }\n          },\n          \"evidenceConfidence\": {\n            \"type\": \"string\",\n            \"enum\": [\"high\", \"medium\", \"low\"]\n          },\n          \"qualificationStatus\": {\n            \"type\": \"string\",\n            \"enum\": [\"qualified\", \"unqualified\"]\n          }\n        },\n        \"required\": [\n          \"recordId\",\n          \"selectedProduct\",\n          \"leadScore\",\n          \"leadCategory\",\n          \"fitReason\",\n          \"matchedTargetSegment\",\n          \"matchingEvidence\",\n          \"evidenceConfidence\",\n          \"qualificationStatus\"\n        ],\n        \"additionalProperties\": true\n      }\n    }\n  },\n  \"required\": [\"results\"],\n  \"additionalProperties\": false\n}\n"
+        "inputSchema": "\n{\n  \"type\": \"object\",\n  \"properties\": {\n    \"output\": {\n      \"type\": \"object\",\n      \"properties\": {\n        \"results\": {\n          \"type\": \"array\",\n          \"items\": {\n            \"type\": \"object\",\n            \"properties\": {\n              \"recordId\": {\n                \"type\": \"string\"\n              },\n\n    \n\"companySize\": {\n  \"type\": \"string\",\n  \"enum\": [\"SMB\", \"Medium\", \"Enterprise\", \"Unknown\"]\n},\n\"employeeCount\": {\n  \"type\": [\"integer\", \"null\"]\n},\n\"sizeClassification\": {\n  \"type\": \"string\",\n  \"enum\": [\"Verified\", \"Estimated\", \"Unknown\"]\n},\n\"sizeEvidence\": {\n  \"type\": \"string\"\n},\n\"sizeConfidence\": {\n  \"type\": \"string\",\n  \"enum\": [\"High\", \"Medium\", \"Low\"]\n},\n          \n              \"selectedProduct\": {\n                \"type\": \"string\"\n              },\n              \"leadScore\": {\n                \"type\": \"integer\"\n              },\n              \"leadCategory\": {\n                \"type\": \"string\",\n                \"enum\": [\n                  \"High Potential\",\n                  \"Medium Potential\",\n                  \"Low Potential\",\n                  \"Weak Potential\",\n                  \"Unqualified\"\n                ]\n              },\n              \"fitReason\": {\n                \"type\": \"string\"\n              },\n              \"matchedTargetSegment\": {\n                \"type\": \"string\"\n              },\n              \"matchingEvidence\": {\n                \"type\": \"array\",\n                \"items\": {\n                  \"type\": \"string\"\n                }\n              },\n              \"evidenceConfidence\": {\n                \"type\": \"string\",\n                \"enum\": [\n                  \"high\",\n                  \"medium\",\n                  \"low\"\n                ]\n              },\n              \"qualificationStatus\": {\n                \"type\": \"string\",\n                \"enum\": [\n                  \"qualified\",\n                  \"unqualified\"\n                ]\n              }\n            },\n            \"required\": [\n              \"recordId\",\n              \"selectedProduct\",\n              \"leadScore\",\n              \"leadCategory\",\n              \"fitReason\",\n              \"matchedTargetSegment\",\n              \"matchingEvidence\",\n              \"evidenceConfidence\",\n              \"qualificationStatus\",\n\"companySize\",\n\"employeeCount\",\n\"sizeClassification\",\n\"sizeEvidence\",\n\"sizeConfidence\"\n            ],\n            \"additionalProperties\": true\n          }\n        }\n      },\n      \"required\": [\n        \"results\"\n      ],\n      \"additionalProperties\": false\n    }\n  },\n  \"required\": [\n    \"output\"\n  ],\n  \"additionalProperties\": false\n}\n"
       },
       "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
       "typeVersion": 1.3,
       "position": [
-        3024,
-        -1344
+        2976,
+        1584
       ],
-      "id": "64e7eff8-1d48-4605-9c53-c30ae6010709",
+      "id": "617b4469-4247-49ac-9bdf-d1e7bbd18439",
       "name": "Structured Output Parser2"
     },
     {
       "parameters": {
-        "jsCode": "\nconst agentData = $('AI Lead Qualification Agent').first().json;\nconst batchData = $('Prepare Lead Evaluation Batch').first().json;\n\nconst qualifiedLeads = agentData.output?.results;\nconst originalCompanies = batchData.companies;\n\nif (!Array.isArray(qualifiedLeads)) {\n  throw new Error(\"AI Agent results array not found.\");\n}\n\nif (!Array.isArray(originalCompanies)) {\n  throw new Error(\"Original companies array not found.\");\n}\n\nif (qualifiedLeads.length !== originalCompanies.length) {\n  throw new Error(\n    `Record count mismatch: ${originalCompanies.length} original records, ` +\n    `${qualifiedLeads.length} qualification results.`\n  );\n}\n\nreturn qualifiedLeads.map((result, index) => {\n  const original = originalCompanies[index];\n\n  return {\n    json: {\n      // Restore all original company information\n      ...result,\n      ...original,\n\n      // Keep the AI qualification fields\n      selectedProduct: result.selectedProduct,\n      leadScore: result.leadScore,\n      leadCategory: result.leadCategory,\n      fitReason: result.fitReason,\n      matchedTargetSegment: result.matchedTargetSegment,\n      matchingEvidence: result.matchingEvidence,\n      evidenceConfidence: result.evidenceConfidence,\n      qualificationStatus: result.qualificationStatus,\n\n      finalRecordId:\n        original.recordId ||\n        result.recordId ||\n        `lead_${index + 1}`\n    }\n  };\n});\n"
+        "jsCode": "\nconst agentData = $('AI Lead Qualification Agent').first().json;\nconst batchData = $('Prepare Lead Evaluation Batch').first().json;\n\nconst qualifiedLeads = agentData.output?.results;\nconst originalCompanies = batchData.companies;\n\nif (!Array.isArray(qualifiedLeads)) {\n  throw new Error(\"AI Agent results array not found.\");\n}\n\nif (!Array.isArray(originalCompanies)) {\n  throw new Error(\"Original companies array not found.\");\n}\n\nif (qualifiedLeads.length !== originalCompanies.length) {\n  throw new Error(\n    `Record count mismatch: ${originalCompanies.length} original records, ` +\n    `${qualifiedLeads.length} qualification results.`\n  );\n}\n\nreturn qualifiedLeads.map((result, index) => {\n  const original = originalCompanies[index];\n\n  return {\n    json: {\n      // Restore all original company information\n      ...result,\n      ...original,\n\n      // Keep the AI qualification fields\n      selectedProduct: result.selectedProduct,\n      leadScore: result.leadScore,\n      leadCategory: result.leadCategory,\n      fitReason: result.fitReason,\n      matchedTargetSegment: result.matchedTargetSegment,\n      matchingEvidence: result.matchingEvidence,\n      evidenceConfidence: result.evidenceConfidence,\n      qualificationStatus: result.qualificationStatus,\n\n      companySize: result.companySize,\nemployeeCount: result.employeeCount,\nsizeClassification: result.sizeClassification,\nsizeEvidence: result.sizeEvidence,\nsizeConfidence: result.sizeConfidence,\n\n      finalRecordId:\n        original.recordId ||\n        result.recordId ||\n        `lead_${index + 1}`\n    }\n  };\n});\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3216,
-        -1552
+        3168,
+        1376
       ],
-      "id": "a91a4cb7-b4fe-42e9-b10e-d0c4c70b72ea",
+      "id": "4d7675c4-c244-4a8f-94bb-f759585f7417",
       "name": "Format Lead Results"
     },
     {
@@ -942,10 +942,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3440,
-        -1552
+        3360,
+        1376
       ],
-      "id": "76ffe09d-c260-4cec-b18a-eb8676288708",
+      "id": "2bbc7248-aa18-4610-a186-5c0502e463da",
       "name": "Build Lead Search Response"
     },
     {
@@ -954,54 +954,39 @@
         "responseBody": "={{ $json }}",
         "options": {}
       },
-      "id": "b7e801a1-d3c2-4d89-ac22-3ed62a5d6fa3",
+      "id": "2586d316-0f49-418d-84c5-952508451e16",
       "name": "Respond with Product Search",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        192,
-        -1968
+        -2864,
+        944
       ]
     },
     {
       "parameters": {
-        "jsCode": "const request = $('Target Lead Search Webhook').first().json.body;\nreturn [{ json: { success: true, status: 'running', jobId: request.jobId, selectedProduct: request.productName } }];"
+        "jsCode": "\nconst data = $input.first().json;\n\nreturn [\n  {\n    json: {\n      ...data,\n      webhookResponse: {\n        success: true,\n        action: \"start_lead_search\",\n        message: \"Lead search accepted successfully.\",\n        jobId: data.jobId,\n        status: \"queued\",\n        productId: data.productId,\n        productName: data.productName,\n        createdAt: data.createdAt\n      }\n    }\n  }\n];\n"
       },
-      "id": "df926ef6-1149-4be3-bd95-0a72637aaa8c",
+      "id": "b70ae250-6f88-4851-a5f5-e3a399a4b77a",
       "name": "Acknowledge Lead Search Job",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -224,
-        -1392
-      ]
-    },
-    {
-      "parameters": {
-        "respondWith": "json",
-        "responseBody": "={{ $json }}",
-        "options": {}
-      },
-      "id": "be0c9bd2-bd1d-4958-8b17-32361e16ee2f",
-      "name": "Respond with Lead Search Job",
-      "type": "n8n-nodes-base.respondToWebhook",
-      "typeVersion": 1.1,
-      "position": [
-        0,
-        -1392
+        -2992,
+        1312
       ]
     },
     {
       "parameters": {
         "jsCode": "const result = $input.first().json;\nconst job = $('Target Lead Search Webhook').first().json.body;\nreturn [{ json: {\n  callbackUrl: job.callbackUrl,\n  payload: {\n    jobId: job.jobId,\n    callbackToken: job.callbackToken,\n    success: result.success === true,\n    status: result.status,\n    selectedProduct: result.selectedProduct || job.productName,\n    summary: result.summary || null,\n    companies: Array.isArray(result.companies) ? result.companies : [],\n    ...(result.error ? { error: result.error } : {})\n  }\n} }];"
       },
-      "id": "d6431f0b-074d-47ef-9b04-e49088409a21",
+      "id": "098e4aba-282a-417a-bbb5-a31ae000a4ee",
       "name": "Prepare Lead Search Callback",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        3664,
-        -1552
+        3808,
+        1184
       ]
     },
     {
@@ -1013,13 +998,500 @@
         "jsonBody": "={{ $json.payload }}",
         "options": {}
       },
-      "id": "1de2366a-b7bf-4e5d-b437-ce9c8f972da1",
+      "id": "e8b11481-eab4-487b-9daf-0fbd34fcca62",
       "name": "Deliver Lead Search Results",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.5,
       "position": [
-        3888,
-        -1552
+        5312,
+        2256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nconst jobs = items.map(item => item.json);\n\nif (jobs.length === 0) {\n  throw new Error(\"No search jobs received.\");\n}\n\nfunction uniqueQueries(field) {\n  return [\n    ...new Set(\n      jobs\n        .map(job => String(job[field] || \"\").trim())\n        .filter(Boolean)\n    )\n  ];\n}\n\nconst googleMapsQueries =\n  uniqueQueries(\"googleMapsQuery\");\n\nconst googleSearchQueries =\n  uniqueQueries(\"googleSearchQuery\");\n\nconst rainbowPagesQueries =\n  uniqueQueries(\"rainbowPagesQuery\");\n\nif (\n  !googleMapsQueries.length ||\n  !googleSearchQueries.length ||\n  !rainbowPagesQueries.length\n) {\n  throw new Error(\"One or more search query lists are empty.\");\n}\n\nreturn [\n  {\n    json: {\n      totalSearchJobs: jobs.length,\n\n      searchJobs: jobs,\n\n      googleMapsQueries,\n      googleSearchQueries,\n      rainbowPagesQueries\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -672,
+        1328
+      ],
+      "id": "5215e255-1f29-473d-a4fa-38f74e603625",
+      "name": "Build Apify Search Batches"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.apify.com/v2/actors/compass~google-maps-extractor/runs?waitForFinish=0",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify({\n  searchStringsArray: $json.googleMapsQueries,\n  locationQuery: \"Sri Lanka\",\n  maxCrawledPlacesPerSearch: 3,\n  language: \"en\"\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -336,
+        1120
+      ],
+      "id": "096bbd6a-602f-46d7-a0a8-7b27e46f339c",
+      "name": "Start Google Maps Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~google-search-scraper/runs?waitForFinish=0",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify({\n  queries: $json.googleSearchQueries.join(\"\\n\"),\n  maxPagesPerQuery: 1,\n  countryCode: \"lk\",\n  languageCode: \"en\",\n  mobileResults: false,\n  includeUnfilteredResults: false,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -336,
+        1312
+      ],
+      "id": "3be02c04-c59d-44fd-85d9-2fcc04eb87a1",
+      "name": "Start Google Search Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/actors/apify~google-search-scraper/runs?waitForFinish=0",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "=\n{{ JSON.stringify({\n  queries: $json.rainbowPagesQueries.join(\"\\n\"),\n  maxPagesPerQuery: 1,\n  countryCode: \"lk\",\n  languageCode: \"en\",\n  mobileResults: false,\n  includeUnfilteredResults: false,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n}) }}\n",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -336,
+        1504
+      ],
+      "id": "5f8661e3-e749-4d80-aa5f-224d318e8f59",
+      "name": "Start Rainbow Pages Actor",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json ?? {};\nconst run = response.data ?? response.body?.data ?? response.body ?? response;\n\nconst runId = run.id ?? run.runId;\nconst datasetId = run.defaultDatasetId ?? run.datasetId;\n\nif (!runId || !datasetId) {\n  throw new Error(\n    \"Google Maps Actor response is missing run ID or dataset ID: \" +\n    JSON.stringify(response)\n  );\n}\n\nreturn [{\n  json: {\n    source: \"google_maps\",\n    runId,\n    datasetId,\n    status: run.status || \"UNKNOWN\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        1120
+      ],
+      "id": "a8a638b3-aec6-4c20-8929-0f66ecdea0f1",
+      "name": "Capture Google Maps Run"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json ?? {};\nconst run = response.data ?? response.body?.data ?? response.body ?? response;\n\nconst runId = run.id ?? run.runId;\nconst datasetId = run.defaultDatasetId ?? run.datasetId;\n\nif (!runId || !datasetId) {\n  throw new Error(\n    \"Google Search Actor response is missing run ID or dataset ID: \" +\n    JSON.stringify(response)\n  );\n}\n\nreturn [{\n  json: {\n    source: \"google_search\",\n    runId,\n    datasetId,\n    status: run.status || \"UNKNOWN\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        1312
+      ],
+      "id": "487cd8d0-4c15-45ad-b490-888124eee066",
+      "name": "Capture Google Search Run"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst response = $input.first().json ?? {};\nconst run = response.data ?? response.body?.data ?? response.body ?? response;\n\nconst runId = run.id ?? run.runId;\nconst datasetId = run.defaultDatasetId ?? run.datasetId;\n\nif (!runId || !datasetId) {\n  throw new Error(\n    \"Rainbow Pages Actor response is missing run ID or dataset ID: \" +\n    JSON.stringify(response)\n  );\n}\n\nreturn [{\n  json: {\n    source: \"rainbow_pages\",\n    runId,\n    datasetId,\n    status: run.status || \"UNKNOWN\"\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -112,
+        1504
+      ],
+      "id": "e082aa3a-0179-4f66-ae1b-6fcd47d801e4",
+      "name": "Capture Rainbow Pages Run"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        208,
+        1296
+      ],
+      "id": "2efa3873-3ef9-4930-976a-408a3a2fad4b",
+      "name": "Merge Actor Run IDs"
+    },
+    {
+      "parameters": {
+        "url": "= https://api.apify.com/v2/actor-runs/{{$json.runId}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        384,
+        1296
+      ],
+      "id": "34359c54-a6f1-49a6-8a26-475d38013040",
+      "name": "Check Actor Run Status",
+      "executeOnce": false,
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 3000,
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nconst terminalStatuses = [\n  \"SUCCEEDED\",\n  \"FAILED\",\n  \"ABORTED\",\n  \"TIMED-OUT\"\n];\n\nconst actors = items.map(item => {\n  const data = item.json;\n\n  return {\n    source: data.source,\n    runId: data.runId,\n    datasetId: data.datasetId,\n    status: String(\n      data.data?.status ?? \"UNKNOWN\"\n    ).toUpperCase(),\n    pollAttempt: Number(data.pollAttempt ?? 0)\n  };\n});\n\nconst pollAttempt = Math.max(\n  0,\n  ...actors.map(actor => actor.pollAttempt)\n);\n\nreturn [{\n  json: {\n    totalActors: actors.length,\n    pollAttempt,\n    maxPollAttempts: 20,\n    actors,\n    allTerminal:\n      actors.length === 3 &&\n      actors.every(actor =>\n        terminalStatuses.includes(actor.status)\n      ),\n    allSucceeded:\n      actors.length === 3 &&\n      actors.every(actor =>\n        actor.status === \"SUCCEEDED\"\n      ),\n    failedActors: actors.filter(actor =>\n      [\"FAILED\", \"ABORTED\", \"TIMED-OUT\"]\n        .includes(actor.status)\n    )\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        1296
+      ],
+      "id": "1b12261f-1838-4efe-afa9-3bee21819aef",
+      "name": "Aggregate Actor Statuses"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.3,
+      "position": [
+        336,
+        384
+      ],
+      "id": "00c56a9b-e7e3-43ef-8b85-f41db9d228da",
+      "name": "Restore Actor Run Context"
+    },
+    {
+      "parameters": {
+        "url": "= https://api.apify.com/v2/datasets/{{$json.actors[0].datasetId}}/items?clean=true&format=json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1360,
+        1280
+      ],
+      "id": "909f5a40-b312-4fa8-8f36-e54fccbeec21",
+      "name": "Retrieve Google Maps Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{$json.actors[1].datasetId}}/items?clean=true&format=json\n",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1376,
+        1456
+      ],
+      "id": "e08ba0a4-2b5f-471f-baaf-dc0eafc3c26e",
+      "name": "Retrieve Google Search Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{$json.actors[2].datasetId}}/items?clean=true&format=json\n",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1168,
+        1088
+      ],
+      "id": "00b4a34a-8d10-4c98-9700-5afd53063edd",
+      "name": "Retrieve Rainbow Pages Dataset",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "0f7466ee-58e2-441a-a021-52836c907f5f",
+              "leftValue": "={{ $json.allTerminal }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        896,
+        1296
+      ],
+      "id": "711c080d-7a36-4664-8d11-bf24033bd873",
+      "name": "All Actors Terminal?"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.2,
+      "position": [
+        608,
+        1760
+      ],
+      "id": "ddecc9c8-f69e-4746-97da-8e92273fea16",
+      "name": "Wait Before Status Retry",
+      "webhookId": "2bb7d9c9-dc09-4d95-bef3-de7627f29046"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst data = $input.first().json;\n\nconst nextAttempt =\n  Number(data.pollAttempt ?? 0) + 1;\n\nreturn data.actors.map(actor => ({\n  json: {\n    source: actor.source,\n    runId: actor.runId,\n    datasetId: actor.datasetId,\n    pollAttempt: nextAttempt\n  },\n  pairedItem: { item: 0 }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        1776
+      ],
+      "id": "36da21f3-411c-43ab-9aa0-5273dd55a000",
+      "name": "Expand Actors For Retry"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "469b9da9-edaa-4a20-881a-5532a586f5f8",
+              "leftValue": "={{ $json.pollAttempt >= 20 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        1536
+      ],
+      "id": "6875f147-e96e-40a7-92ff-9ee4eea6e114",
+      "name": "maximum retry"
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ \n  'Apify scraping timeout: Maximum 12 retries reached. ' +\n  'Actor statuses: ' +\n  $json.actors.map(a => a.source + ': ' + a.status).join(', ')\n}}"
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        832,
+        1584
+      ],
+      "id": "ef50d9d8-29ed-4aed-82f6-e41bfacbf20a",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "\nconst original = $('Prepare Actor Status Check').item.json;\n\nconst response = $json;\nconst liveData = response.data ?? response;\n\nreturn {\n  json: {\n    ...original,\n    data: liveData,\n    status: liveData.status ?? \"UNKNOWN\"\n  },\n  pairedItem: 0\n};\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        528,
+        1216
+      ],
+      "id": "9afbe7a2-cbe3-49f8-8bb8-269c67e1d2aa",
+      "name": "Restore Actor Run Context1"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map((item, index) => ({\n  json: {\n    ...item.json,\n    pollAttempt: Number(item.json.pollAttempt ?? 0)\n  },\n  pairedItem: { item: index }\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        1584
+      ],
+      "id": "079f8e0c-20f3-4aab-8061-be649071e10e",
+      "name": "Prepare Actor Status Check"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $input.first().json;\n\nconst jobId = `lead_${Date.now()}_${Math.random()\n  .toString(36)\n  .substring(2, 8)}`;\n\nreturn [\n  {\n    json: {\n      ...input,\n      jobId,\n      jobStatus: \"queued\",\n      createdAt: new Date().toISOString(),\n      updatedAt: new Date().toISOString()\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -3264,
+        1296
+      ],
+      "id": "79c395e2-5460-4c5d-bd1a-b236fc7f4f92",
+      "name": "Generate Lead Search Job ID"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://insighthub.raccoon-ai.io/api/target-lead-search/callback",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.payload }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        3840,
+        1568
+      ],
+      "id": "8d9ae7f2-0969-49fb-a31f-3ecf8dd08401",
+      "name": "Send Lead Search Callback"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "8d9e491f-b027-49c6-abf8-60fac582b99a",
+      "name": "Respond with Lead Search Results",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3616,
+        1376
       ]
     }
   ],
@@ -1091,11 +1563,6 @@
         ]
       ]
     },
-    "Knowloedge Base Search Tool": {
-      "ai_tool": [
-        []
-      ]
-    },
     "Target Lead Search Webhook": {
       "main": [
         [
@@ -1151,12 +1618,7 @@
       "main": [
         [
           {
-            "node": "Acknowledge Lead Search Job",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Retrieve Selected Product Knowledge",
+            "node": "Generate Lead Search Job ID",
             "type": "main",
             "index": 0
           }
@@ -1178,7 +1640,7 @@
       "main": [
         [
           {
-            "node": "Respond with Lead Search Job",
+            "node": "Retrieve Selected Product Knowledge",
             "type": "main",
             "index": 0
           }
@@ -1299,17 +1761,7 @@
       "main": [
         [
           {
-            "node": "Google Maps Search - Apify",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Google Search – Apify",
-            "type": "main",
-            "index": 0
-          },
-          {
-            "node": "Rainbow Pages Search – Apify",
+            "node": "Build Apify Search Batches",
             "type": "main",
             "index": 0
           }
@@ -1318,24 +1770,12 @@
     },
     "Google Search – Apify": {
       "main": [
-        [
-          {
-            "node": "Code in JavaScript5",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Rainbow Pages Search – Apify": {
       "main": [
-        [
-          {
-            "node": "Extract Rainbow Pages Listing URLs",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Extract Rainbow Pages Results": {
@@ -1439,27 +1879,10 @@
     },
     "Google Maps Search - Apify": {
       "main": [
-        [
-          {
-            "node": "Code in JavaScript4",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        []
       ]
     },
     "Extract Rainbow Pages Listing URLs": {
-      "main": [
-        [
-          {
-            "node": "Direct Rainbow Pages Extraction",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Direct Rainbow Pages Extraction": {
       "main": [
         [
           {
@@ -1468,6 +1891,11 @@
             "index": 0
           }
         ]
+      ]
+    },
+    "Direct Rainbow Pages Extraction": {
+      "main": [
+        []
       ]
     },
     "Normalize Rainbow Pages Data": {
@@ -1617,7 +2045,7 @@
       "main": [
         [
           {
-            "node": "Prepare Lead Search Callback",
+            "node": "Respond with Lead Search Results",
             "type": "main",
             "index": 0
           }
@@ -1626,13 +2054,271 @@
     },
     "Prepare Lead Search Callback": {
       "main": [
+        []
+      ]
+    },
+    "Build Apify Search Batches": {
+      "main": [
         [
           {
-            "node": "Deliver Lead Search Results",
+            "node": "Start Google Maps Actor",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Start Google Search Actor",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Start Rainbow Pages Actor",
             "type": "main",
             "index": 0
           }
         ]
+      ]
+    },
+    "Start Google Maps Actor": {
+      "main": [
+        [
+          {
+            "node": "Capture Google Maps Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Google Search Actor": {
+      "main": [
+        [
+          {
+            "node": "Capture Google Search Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Rainbow Pages Actor": {
+      "main": [
+        [
+          {
+            "node": "Capture Rainbow Pages Run",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Google Search Run": {
+      "main": [
+        [
+          {
+            "node": "Merge Actor Run IDs",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Capture Google Maps Run": {
+      "main": [
+        [
+          {
+            "node": "Merge Actor Run IDs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capture Rainbow Pages Run": {
+      "main": [
+        [
+          {
+            "node": "Merge Actor Run IDs",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Merge Actor Run IDs": {
+      "main": [
+        [
+          {
+            "node": "Prepare Actor Status Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Actor Run Status": {
+      "main": [
+        [
+          {
+            "node": "Restore Actor Run Context1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Actor Run Context": {
+      "main": [
+        []
+      ]
+    },
+    "Aggregate Actor Statuses": {
+      "main": [
+        [
+          {
+            "node": "All Actors Terminal?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All Actors Terminal?": {
+      "main": [
+        [
+          {
+            "node": "Retrieve Google Maps Dataset",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Retrieve Google Search Dataset",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Retrieve Rainbow Pages Dataset",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "maximum retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Before Status Retry": {
+      "main": [
+        [
+          {
+            "node": "Expand Actors For Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Rainbow Pages Dataset": {
+      "main": [
+        [
+          {
+            "node": "Extract Rainbow Pages Listing URLs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Google Maps Dataset": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve Google Search Dataset": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript5",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Expand Actors For Retry": {
+      "main": [
+        [
+          {
+            "node": "Prepare Actor Status Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "maximum retry": {
+      "main": [
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait Before Status Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Actor Run Context1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Actor Statuses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Actor Status Check": {
+      "main": [
+        [
+          {
+            "node": "Check Actor Run Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Lead Search Job ID": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Lead Search Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond with Lead Search Results": {
+      "main": [
+        []
       ]
     }
   },
@@ -1644,12 +2330,11 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "da81957f-bd77-4213-922f-41539bdf6d1d",
+  "versionId": "c96b3468-5249-4e7b-8e2f-aa615c2d7634",
   "meta": {
-    "templateCredsSetupCompleted": true,
     "instanceId": "0b81a947ce45dfee802d1f8e748d506ed4453821693c869115ccf2981691b2d9"
   },
   "nodeGroups": [],
-  "id": "BLVpvbqdGxRJ6lkJ",
+  "id": "MyifQvDsbo2450D9",
   "tags": []
 }

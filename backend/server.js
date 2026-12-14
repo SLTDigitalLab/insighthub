@@ -32,7 +32,7 @@ const ADMIN_EMAILS = [
 const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const APP_BASE_URL = process.env.APP_BASE_URL || 'https://insighthub.raccoon-ai.io';
 const targetLeadSearchJobs = new Map();
-const TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS = 30 * 60 * 1000;
+const TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS = 5 * 60 * 1000;
 
 
 // Middleware
@@ -401,6 +401,30 @@ function normalizeTargetLeadSearchResults(companies, productName) {
   return normalizeLeadContactNumbers(normalizeLeadDataSources(mappedCompanies));
 }
 
+const completeTargetLeadSearchJob = (job, companies, selectedProduct, summary) => {
+  try {
+    const results = normalizeTargetLeadSearchResults(companies, selectedProduct || job.productName);
+    job.status = 'completed';
+    job.result = {
+      success: true,
+      action: 'lead_search_completed',
+      selectedProduct: selectedProduct || job.productName,
+      summary: summary || null,
+      resultsCount: results.length,
+      results
+    };
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+    return null;
+  } catch (err) {
+    job.status = 'failed';
+    job.error = err.message;
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+    return err;
+  }
+};
+
 app.post('/api/target-lead-search/callback', (req, res) => {
   const { jobId, callbackToken, success, error, companies, summary, selectedProduct } = req.body || {};
   const job = targetLeadSearchJobs.get(jobId);
@@ -420,27 +444,11 @@ app.post('/api/target-lead-search/callback', (req, res) => {
     return res.json({ success: true, jobId, status: job.status });
   }
 
-  try {
-    const results = normalizeTargetLeadSearchResults(companies, selectedProduct || job.productName);
-    job.status = 'completed';
-    job.result = {
-      success: true,
-      action: 'lead_search_completed',
-      selectedProduct: selectedProduct || job.productName,
-      summary: summary || null,
-      resultsCount: results.length,
-      results
-    };
-    job.updatedAt = Date.now();
-    job.callbackToken = null;
-    return res.json({ success: true, jobId, status: job.status });
-  } catch (err) {
-    job.status = 'failed';
-    job.error = err.message;
-    job.updatedAt = Date.now();
-    job.callbackToken = null;
-    return res.status(400).json({ success: false, error: err.message });
+  const completionError = completeTargetLeadSearchJob(job, companies, selectedProduct, summary);
+  if (completionError) {
+    return res.status(400).json({ success: false, error: completionError.message });
   }
+  return res.json({ success: true, jobId, status: job.status });
 });
 
 app.get('/api/target-lead-search/:jobId', (req, res) => {
@@ -448,7 +456,7 @@ app.get('/api/target-lead-search/:jobId', (req, res) => {
   if (!job) return res.status(404).json({ success: false, error: 'Target lead search job was not found or has expired.' });
   if (job.status === 'running' && Date.now() - job.createdAt > TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS) {
     job.status = 'failed';
-    job.error = 'The target lead search did not complete within 30 minutes. Check the n8n execution before retrying.';
+    job.error = 'The target lead search did not complete within 5 minutes. Check the n8n execution before retrying.';
     job.updatedAt = Date.now();
     job.callbackToken = null;
   }
@@ -464,7 +472,61 @@ app.get('/api/target-lead-search/:jobId', (req, res) => {
   });
 });
 
-// Product lookup responds synchronously; lead discovery returns a job ID and completes by callback.
+const failTargetLeadSearchJob = (jobId, error) => {
+  const job = targetLeadSearchJobs.get(jobId);
+  if (!job || job.status !== 'running') return;
+  job.status = 'failed';
+  job.error = error;
+  job.updatedAt = Date.now();
+  job.callbackToken = null;
+};
+
+const dispatchTargetLeadSearchJob = (jobId, webhookUrl, requestBody) => {
+  axios.post(webhookUrl, requestBody, {
+    headers: { 'Content-Type': 'application/json' },
+    timeout: TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS
+  }).then((response) => {
+    const webhookData = Array.isArray(response.data) && response.data.length === 1
+      ? response.data[0]
+      : response.data;
+    const job = targetLeadSearchJobs.get(jobId);
+    if (!job || job.status !== 'running') return;
+    if (webhookData?.success === false || webhookData?.status === 'failed') {
+      failTargetLeadSearchJob(jobId, webhookData.error || 'Target Lead Search did not start successfully.');
+    } else if (
+      webhookData?.success === true &&
+      (webhookData.status === 'completed' || Array.isArray(webhookData.companies)) &&
+      Array.isArray(webhookData.companies)
+    ) {
+      const completionError = completeTargetLeadSearchJob(
+        job,
+        webhookData.companies,
+        webhookData.selectedProduct,
+        webhookData.summary
+      );
+      if (completionError) {
+        console.error(`[Target Lead Search Result Error] ${completionError.message}`);
+      }
+    } else if (webhookData?.jobId === jobId && webhookData?.status === 'running') {
+      console.warn(`[Target Lead Search] n8n acknowledged job ${jobId} without final results; awaiting a legacy callback`);
+    } else {
+      failTargetLeadSearchJob(jobId, 'The Target Lead Search workflow returned an unexpected result.');
+    }
+  }).catch((err) => {
+    const message = err.response?.data?.error || err.response?.data?.message || err.message;
+    const status = err.response?.status;
+    const responseTimedOut = !status &&
+      ['ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE'].includes(err.code);
+    if (status >= 500 || responseTimedOut) {
+      console.warn(`[Target Lead Search] n8n dispatch response was inconclusive for job ${jobId}; awaiting final workflow response: ${message}`);
+      return;
+    }
+    failTargetLeadSearchJob(jobId, `Unable to dispatch target lead search to n8n: ${message}`);
+    console.error(`[Target Lead Search Dispatch Error] ${message}`);
+  });
+};
+
+// Product lookup responds synchronously; lead jobs return immediately and complete from the workflow response.
 app.post('/api/target-lead-search', async (req, res) => {
   const { action, query, productId, productName } = req.body || {};
   if (!['search_products', 'start_lead_search'].includes(action)) {
@@ -499,7 +561,7 @@ app.post('/api/target-lead-search', async (req, res) => {
   }
 
   try {
-    const webhookUrl = `${N8N_BASE_URL}/target-lead-search`;
+    const webhookUrl = `${N8N_BASE_URL}/target-lead-search1`;
     console.log(`[Target Lead Search] Forwarding ${action} to n8n`);
     const requestBody = action === 'search_products'
       ? { action, query: query.trim() }
@@ -511,9 +573,20 @@ app.post('/api/target-lead-search', async (req, res) => {
         callbackToken,
         callbackUrl: new URL('/api/target-lead-search/callback', APP_BASE_URL).toString()
       };
+
+    if (action === 'start_lead_search') {
+      dispatchTargetLeadSearchJob(jobId, webhookUrl, requestBody);
+      return res.status(202).json({
+        success: true,
+        jobId,
+        status: 'running',
+        selectedProduct: productName.trim()
+      });
+    }
+
     const response = await axios.post(webhookUrl, requestBody, {
       headers: { 'Content-Type': 'application/json' },
-      timeout: action === 'search_products' ? 120000 : 60000
+      timeout: 120000
     });
 
     const webhookData = Array.isArray(response.data) && response.data.length === 1
@@ -544,28 +617,13 @@ app.post('/api/target-lead-search', async (req, res) => {
       });
     }
 
-    if (webhookData.jobId !== jobId || webhookData.status !== 'running') {
-      targetLeadSearchJobs.delete(jobId);
-      return res.status(502).json({
-        success: false,
-        error: 'The active n8n workflow did not acknowledge the search job. Import and activate the updated Target lead search workflow.'
-      });
-    }
-    return res.status(202).json({
-      success: true,
-      jobId,
-      status: 'running',
-      selectedProduct: productName.trim()
-    });
+    return res.status(502).json({ success: false, error: 'Unexpected target lead search action.' });
   } catch (err) {
-    if (jobId) targetLeadSearchJobs.delete(jobId);
     console.error(`[Target Lead Search Proxy Error] ${err.message}`);
     const timedOut = err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' ||
       err.response?.status === 524 || err.response?.status === 504;
     const status = timedOut ? 504 : (err.response ? 502 : 500);
-    const error = action === 'start_lead_search' && timedOut
-      ? 'n8n did not acknowledge the lead-search job promptly. Confirm the updated workflow is active and responds immediately.'
-      : (err.response?.data?.error || err.response?.data?.message || err.message);
+    const error = err.response?.data?.error || err.response?.data?.message || err.message;
     return res.status(status).json({ success: false, error });
   }
 });

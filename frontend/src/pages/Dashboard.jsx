@@ -640,12 +640,20 @@ const Dashboard = () => {
       }
       jobStarted = true;
 
-      const deadline = Date.now() + 30 * 60 * 1000;
+      const deadline = Date.now() + 5 * 60 * 1000;
+      const waitForNextPoll = () => new Promise(resolve => {
+        const remainingMs = Math.max(0, deadline - Date.now());
+        setTimeout(resolve, Math.min(5000, remainingMs));
+      });
       let responseData = null;
       while (Date.now() < deadline) {
         let statusData;
         try {
-          statusData = await fetchTargetLeadSearchStatus(startedJob.jobId);
+          const remainingMs = deadline - Date.now();
+          statusData = await fetchTargetLeadSearchStatus(
+            startedJob.jobId,
+            Math.min(30000, remainingMs)
+          );
         } catch (pollError) {
           const status = pollError.response?.status;
           if ([400, 401, 403, 404, 410].includes(status)) {
@@ -653,7 +661,7 @@ const Dashboard = () => {
             throw pollError;
           }
           console.warn('[Target Lead Status Poll Warning]', pollError.message);
-          await new Promise(resolve => setTimeout(resolve, 5000));
+          await waitForNextPoll();
           continue;
         }
         if (statusData.status === 'completed') {
@@ -664,10 +672,10 @@ const Dashboard = () => {
           workflowFailed = true;
           throw new Error(statusData.error || 'Target lead search failed.');
         }
-        await new Promise(resolve => setTimeout(resolve, 5000));
+        await waitForNextPoll();
       }
       if (!responseData) {
-        throw new Error('The target lead search is still running after 30 minutes. Check the n8n execution before retrying.');
+        throw new Error('The target lead search did not complete within 5 minutes. Check the n8n execution before retrying.');
       }
       if (!Array.isArray(responseData.results)) {
         workflowFailed = true;
@@ -689,15 +697,17 @@ const Dashboard = () => {
       console.error('[Target Lead Search Error]', err);
       const rawError = err.response?.data?.error || err.response?.data?.message || err.message || '';
       if (!jobStarted) {
-        setError('The target lead search was not acknowledged. Confirm the latest backend and n8n workflow are deployed. Check the n8n execution before retrying in case the job started; accepted searches usually take 10–15 minutes.');
+        setError('The target lead search was not acknowledged. Confirm the latest backend and n8n workflow are deployed. Check the n8n execution before retrying in case the job started; accepted searches usually finish in a few minutes.');
       } else if (jobUnavailable) {
         setError('The search was accepted, but its job status is no longer available. Check the n8n execution before retrying.');
-      } else if (/30 minutes/i.test(rawError)) {
-        setError('The search is still running after 30 minutes. Check the n8n execution before retrying.');
+      } else if (/5 minutes/i.test(rawError)) {
+        setError('The search did not return results within 5 minutes. Check the n8n execution before retrying.');
       } else if (workflowFailed) {
-        setError(formatUserFriendlyError(rawError, product.name));
+        setError(/timed?\s*out|timeout/i.test(rawError)
+          ? 'The target lead workflow reported a timeout while checking live sources. Check the n8n execution details before retrying.'
+          : formatUserFriendlyError(rawError, product.name));
       } else {
-        setError(`The search was accepted and is still processing. Results usually take 10–15 minutes; keep this page open while it checks for completion.`);
+        setError('The search was accepted and is still processing. Results usually appear within a few minutes; keep this page open while it checks for completion.');
       }
     } finally {
       setLoading(false);
@@ -932,14 +942,54 @@ const Dashboard = () => {
     return true;
   }) : results;
 
-  const leadDisplayColumns = ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score'];
-  const leadDisplayColumns = (isLeadResults && results[0] && (results[0]['Registration Details'] || results[0]['Recommended Mobitel Products']))
-    ? ['Company Name', 'Registration Details', 'Industry', 'Location', 'Contact Number', 'Recommended Mobitel Products', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
-    : (isLeadResults && activeAgent.id === 'targetLeadSearch')
-      ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Score', 'Lead Category', 'Data Source', 'Website', 'Email', 'LinkedIn URL', 'Reason', 'Matched Target Segment', 'Selected Product', 'Qualification Status'].filter(col => results[0][col] !== undefined)
+  const leadDisplayColumns = (isLeadResults && activeAgent.id === 'targetLeadSearch')
+    ? [
+        'Company Name',
+        'Industry',
+        'Location',
+        'Contact Number',
+        'Customer Rating',
+        'Lead Score',
+        'Data Source'
+      ]
+    : (isLeadResults && results[0] && (results[0]['Registration Details'] || results[0]['Recommended Mobitel Products']))
+      ? [
+          'Company Name',
+          'Registration Details',
+          'Industry',
+          'Location',
+          'Contact Number',
+          'Recommended Mobitel Products',
+          'Lead Score',
+          'Data Source'
+        ].filter(col =>
+          col === 'Contact Number' ||
+          (results && results[0] && results[0][col] !== undefined)
+        )
       : (isLeadResults && results[0])
-      ? ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'].filter(col => col === 'Contact Number' || (results && results[0] && results[0][col] !== undefined))
-      : ['Company Name', 'Industry', 'Size', 'Location', 'Contact Number', 'Customer Rating', 'Lead Score', 'Data Source'];
+        ? [
+            'Company Name',
+            'Industry',
+            'Size',
+            'Location',
+            'Contact Number',
+            'Customer Rating',
+            'Lead Score',
+            'Data Source'
+          ].filter(col =>
+            col === 'Contact Number' ||
+            (results && results[0] && results[0][col] !== undefined)
+          )
+        : [
+            'Company Name',
+            'Industry',
+            'Size',
+            'Location',
+            'Contact Number',
+            'Customer Rating',
+            'Lead Score',
+            'Data Source'
+          ];
 
   const showRetryBanner = Boolean(results && Array.isArray(results) && results.length > 0 && !loading && isLikelyFailedResult(results));
   return (
@@ -1557,7 +1607,7 @@ const Dashboard = () => {
               ⚡ <strong>SLT-Mobitel B2B Agent</strong> {activeAgent.id === 'targetLeadSearch' && selectedTargetLeadProduct ? 'is researching and qualifying potential customers...' : 'is executing real-time web scraping & analysis...'}<br/>
               <span style={{ fontSize: '0.8rem', opacity: 0.75 }}>
                 {activeAgent.id === 'targetLeadSearch' && selectedTargetLeadProduct
-                  ? `The full search for ${selectedTargetLeadProduct.name} usually takes 10–15 minutes. Keep this page open; it will check for completed results automatically.`
+                  ? `The search for ${selectedTargetLeadProduct.name} usually completes in a few minutes. Keep this page open; it will check for results automatically.`
                   : activeAgent.id === 'targetLeadSearch'
                     ? 'Searching product knowledge in the knowledge base...'
                     : 'Fetching real-time business data via Apify & SLT-Mobitel Knowledge Base (this may take 20–60s)...'}
