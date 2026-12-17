@@ -31,7 +31,8 @@ const ADMIN_EMAILS = [
 ];
 const ADMIN_EMAIL = ADMIN_EMAILS[0];
 const APP_BASE_URL = process.env.APP_BASE_URL || 'https://insighthub.raccoon-ai.io';
-const BACKGROUND_JOB_MAX_AGE_MS = 15 * 60 * 1000;
+const targetLeadSearchJobs = new Map();
+const TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS = 5 * 60 * 1000;
 
 
 // Middleware
@@ -370,6 +371,263 @@ app.post('/api/find-new-businesses', async (req, res) => {
       success: false,
       error: getFriendlyErrorMessage(err, prompt)
     });
+  }
+});
+
+function normalizeTargetLeadSearchResults(companies, productName) {
+  const mappedCompanies = companies.map(company => {
+    if (!company || typeof company !== 'object' || Array.isArray(company)) {
+      throw new Error('Target Lead Search returned an invalid company record.');
+    }
+    const evidence = company.Reason || company.fitReason || company.matchingEvidence;
+    return {
+      ...company,
+      'Company Name': company['Company Name'] || company.companyName || company.company_name || company.businessName || company.business_name || company.name || '',
+      Industry: company.Industry || company.industry || company.category || '',
+      Size: company.Size || company.size || company.employeeCount || company.employeeRange || '',
+      Location: company.Location || company.location || company.address || company.city || '',
+      'Contact Number': company['Contact Number'] || company.contactNumber || company.contact_number || company.phoneNumber || company.phone || company.telephone || '',
+      'Customer Rating': company['Customer Rating'] || company.customerRating || company.rating || '',
+      Website: company.Website || company.website || company.websiteUrl || company.url || '',
+      Email: company.Email || company.email || company.emailAddress || '',
+      'LinkedIn URL': company['LinkedIn URL'] || company.linkedinUrl || company.linkedinURL || company.linkedin || '',
+      'Lead Score': company['Lead Score'] || company.leadCategory || company.leadScore || '',
+      'Lead Category': company['Lead Category'] || company.leadCategory || '',
+      'Data Source': company['Data Source'] || company.dataSource || company.source || '',
+      Reason: Array.isArray(evidence) ? evidence.join('; ') : evidence || '',
+      'Matched Target Segment': company['Matched Target Segment'] || company.matchedTargetSegment || '',
+      'Qualification Status': company['Qualification Status'] || company.qualificationStatus || '',
+      'Selected Product': company['Selected Product'] || company.selectedProduct || productName,
+      Score: company.Score ?? company.leadScore ?? ''
+    };
+  });
+  return normalizeLeadContactNumbers(normalizeLeadDataSources(mappedCompanies));
+}
+
+const completeTargetLeadSearchJob = (job, companies, selectedProduct, summary) => {
+  try {
+    const results = normalizeTargetLeadSearchResults(companies, selectedProduct || job.productName);
+    job.status = 'completed';
+    job.result = {
+      success: true,
+      action: 'lead_search_completed',
+      selectedProduct: selectedProduct || job.productName,
+      summary: summary || null,
+      resultsCount: results.length,
+      results
+    };
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+    return null;
+  } catch (err) {
+    job.status = 'failed';
+    job.error = err.message;
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+    return err;
+  }
+};
+
+app.post('/api/target-lead-search/callback', (req, res) => {
+  const { jobId, callbackToken, success, error, companies, summary, selectedProduct } = req.body || {};
+  const job = targetLeadSearchJobs.get(jobId);
+  if (!job) return res.status(404).json({ success: false, error: 'Target lead search job was not found or has expired.' });
+  if (!callbackToken || callbackToken !== job.callbackToken) {
+    return res.status(403).json({ success: false, error: 'Target lead search callback token is invalid.' });
+  }
+  if (job.status !== 'running') {
+    return res.status(409).json({ success: false, error: 'Target lead search job is no longer running.' });
+  }
+
+  if (success !== true || !Array.isArray(companies)) {
+    job.status = 'failed';
+    job.error = error || 'The target lead workflow failed before returning company results.';
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+    return res.json({ success: true, jobId, status: job.status });
+  }
+
+  const completionError = completeTargetLeadSearchJob(job, companies, selectedProduct, summary);
+  if (completionError) {
+    return res.status(400).json({ success: false, error: completionError.message });
+  }
+  return res.json({ success: true, jobId, status: job.status });
+});
+
+app.get('/api/target-lead-search/:jobId', (req, res) => {
+  const job = targetLeadSearchJobs.get(req.params.jobId);
+  if (!job) return res.status(404).json({ success: false, error: 'Target lead search job was not found or has expired.' });
+  if (job.status === 'running' && Date.now() - job.createdAt > TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS) {
+    job.status = 'failed';
+    job.error = 'The target lead search did not complete within 5 minutes. Check the n8n execution before retrying.';
+    job.updatedAt = Date.now();
+    job.callbackToken = null;
+  }
+  if (job.status === 'completed') {
+    return res.json({ ...job.result, jobId: req.params.jobId, status: job.status });
+  }
+  return res.json({
+    success: job.status === 'running',
+    jobId: req.params.jobId,
+    status: job.status,
+    ...(job.status === 'failed' ? { error: job.error } : {}),
+    selectedProduct: job.productName
+  });
+});
+
+const failTargetLeadSearchJob = (jobId, error) => {
+  const job = targetLeadSearchJobs.get(jobId);
+  if (!job || job.status !== 'running') return;
+  job.status = 'failed';
+  job.error = error;
+  job.updatedAt = Date.now();
+  job.callbackToken = null;
+};
+
+const dispatchTargetLeadSearchJob = (jobId, webhookUrl, requestBody) => {
+  axios.post(webhookUrl, requestBody, {
+    headers: { 'Content-Type': 'application/json' },
+    timeout: TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS
+  }).then((response) => {
+    const webhookData = Array.isArray(response.data) && response.data.length === 1
+      ? response.data[0]
+      : response.data;
+    const job = targetLeadSearchJobs.get(jobId);
+    if (!job || job.status !== 'running') return;
+    if (webhookData?.success === false || webhookData?.status === 'failed') {
+      failTargetLeadSearchJob(jobId, webhookData.error || 'Target Lead Search did not start successfully.');
+    } else if (
+      webhookData?.success === true &&
+      (webhookData.status === 'completed' || Array.isArray(webhookData.companies)) &&
+      Array.isArray(webhookData.companies)
+    ) {
+      const completionError = completeTargetLeadSearchJob(
+        job,
+        webhookData.companies,
+        webhookData.selectedProduct,
+        webhookData.summary
+      );
+      if (completionError) {
+        console.error(`[Target Lead Search Result Error] ${completionError.message}`);
+      }
+    } else if (webhookData?.jobId === jobId && webhookData?.status === 'running') {
+      console.warn(`[Target Lead Search] n8n acknowledged job ${jobId} without final results; awaiting a legacy callback`);
+    } else {
+      failTargetLeadSearchJob(jobId, 'The Target Lead Search workflow returned an unexpected result.');
+    }
+  }).catch((err) => {
+    const message = err.response?.data?.error || err.response?.data?.message || err.message;
+    const status = err.response?.status;
+    const responseTimedOut = !status &&
+      ['ECONNABORTED', 'ETIMEDOUT', 'ECONNRESET', 'EPIPE'].includes(err.code);
+    if (status >= 500 || responseTimedOut) {
+      console.warn(`[Target Lead Search] n8n dispatch response was inconclusive for job ${jobId}; awaiting final workflow response: ${message}`);
+      return;
+    }
+    failTargetLeadSearchJob(jobId, `Unable to dispatch target lead search to n8n: ${message}`);
+    console.error(`[Target Lead Search Dispatch Error] ${message}`);
+  });
+};
+
+// Product lookup responds synchronously; lead jobs return immediately and complete from the workflow response.
+app.post('/api/target-lead-search', async (req, res) => {
+  const { action, query, productId, productName } = req.body || {};
+  if (!['search_products', 'start_lead_search'].includes(action)) {
+    return res.status(400).json({ success: false, error: 'A valid target lead search action is required.' });
+  }
+  if (action === 'search_products' && (typeof query !== 'string' || !query.trim())) {
+    return res.status(400).json({ success: false, error: 'A product search query is required.' });
+  }
+  if (action === 'start_lead_search' && (
+    typeof productId !== 'string' || !productId.trim() ||
+    typeof productName !== 'string' || !productName.trim()
+  )) {
+    return res.status(400).json({ success: false, error: 'Select a product before starting the lead search.' });
+  }
+
+  const jobId = action === 'start_lead_search' ? uuidv4() : null;
+  const callbackToken = jobId ? uuidv4() : null;
+  if (jobId) {
+    const now = Date.now();
+    for (const [existingId, existingJob] of targetLeadSearchJobs) {
+      if (existingJob.status !== 'running' && now - existingJob.updatedAt > TARGET_LEAD_SEARCH_JOB_MAX_AGE_MS) {
+        targetLeadSearchJobs.delete(existingId);
+      }
+    }
+    targetLeadSearchJobs.set(jobId, {
+      status: 'running',
+      callbackToken,
+      productName: productName.trim(),
+      createdAt: now,
+      updatedAt: now
+    });
+  }
+
+  try {
+    const webhookUrl = `${N8N_BASE_URL}/target-lead-search1`;
+    console.log(`[Target Lead Search] Forwarding ${action} to n8n`);
+    const requestBody = action === 'search_products'
+      ? { action, query: query.trim() }
+      : {
+        action,
+        productId: productId.trim(),
+        productName: productName.trim(),
+        jobId,
+        callbackToken,
+        callbackUrl: new URL('/api/target-lead-search/callback', APP_BASE_URL).toString()
+      };
+
+    if (action === 'start_lead_search') {
+      dispatchTargetLeadSearchJob(jobId, webhookUrl, requestBody);
+      return res.status(202).json({
+        success: true,
+        jobId,
+        status: 'running',
+        selectedProduct: productName.trim()
+      });
+    }
+
+    const response = await axios.post(webhookUrl, requestBody, {
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 120000
+    });
+
+    const webhookData = Array.isArray(response.data) && response.data.length === 1
+      ? response.data[0]
+      : response.data;
+    if (!webhookData || typeof webhookData !== 'object' || Array.isArray(webhookData)) {
+      throw new Error('Target Lead Search returned an unexpected response.');
+    }
+    if (webhookData.success === false) {
+      if (jobId) targetLeadSearchJobs.delete(jobId);
+      return res.status(502).json({
+        success: false,
+        error: webhookData.error || 'Target Lead Search did not complete successfully.'
+      });
+    }
+
+    if (action === 'search_products') {
+      if (!Array.isArray(webhookData.products)) {
+        throw new Error('Target Lead Search returned an invalid product list.');
+      }
+      return res.json({
+        success: webhookData.success === true,
+        action: webhookData.action || 'product_selection',
+        query: webhookData.query || query.trim(),
+        resultsCount: webhookData.resultsCount ?? webhookData.products.length,
+        products: webhookData.products,
+        allowNewProductUpload: webhookData.allowNewProductUpload === true
+      });
+    }
+
+    return res.status(502).json({ success: false, error: 'Unexpected target lead search action.' });
+  } catch (err) {
+    console.error(`[Target Lead Search Proxy Error] ${err.message}`);
+    const timedOut = err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT' ||
+      err.response?.status === 524 || err.response?.status === 504;
+    const status = timedOut ? 504 : (err.response ? 502 : 500);
+    const error = err.response?.data?.error || err.response?.data?.message || err.message;
+    return res.status(status).json({ success: false, error });
   }
 });
 
