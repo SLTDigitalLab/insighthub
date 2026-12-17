@@ -27,6 +27,9 @@ const ALLOWED = {
   '.jpg': ['image/jpeg'],
   '.jpeg': ['image/jpeg'],
   '.png': ['image/png'],
+  // Saved e-mails (customer confirmation by e-mail). Browsers differ on the type of these, and Windows often sends none, so the common ones are accepted.
+  '.eml': ['message/rfc822', 'application/octet-stream', 'text/plain', ''],
+  '.msg': ['application/vnd.ms-outlook', 'application/x-msg', 'application/octet-stream', ''],
 };
 
 const UPLOADS_ROOT = path.resolve(
@@ -91,6 +94,18 @@ function saveSource(refNo, buffer) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, SOURCE_NAME), buffer);
   return path.posix.join(path.basename(dir), SOURCE_NAME);
+}
+
+// A revised quotation Excel replaces the stored one. The Excel it replaces is kept next to it as source-v<N>.xlsx (N = the version it made),
+// so every version still has the Excel it was made from. Returns the stored path of the new one.
+function replaceSource(refNo, buffer, versionNumber) {
+  const dir = proposalDir(refNo);
+  if (!dir) throw new Error('Invalid reference number');
+  fs.mkdirSync(dir, { recursive: true });
+  const current = path.join(dir, SOURCE_NAME);
+  const keep = path.join(dir, `source-v${Number(versionNumber) || 1}.xlsx`);
+  if (fs.existsSync(current) && !fs.existsSync(keep)) fs.copyFileSync(current, keep);
+  return saveSource(refNo, buffer);
 }
 
 function sourcePath(refNo) {
@@ -368,4 +383,4 @@ const fileNamePart = v => {
 // <reference if any>_<customer>_<rest...>.<ext>, parts that are empty are left out (never "undefined", "null" or a dangling dash)
 const buildFileName = (parts, ext) => `${parts.map(fileNamePart).filter(Boolean).join('_') || 'Proposal'}.${ext}`;
 
-module.exports = { REQUIRED_DOCS, FINAL_STATUSES, isFinalStatus, EDITABLE_STATUSES, isEditableStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };
+module.exports = { REQUIRED_DOCS, FINAL_STATUSES, isFinalStatus, EDITABLE_STATUSES, isEditableStatus, nextStatuses, assertEditable, VIEW_ONLY_MESSAGE, buildSteps, baseRefOf, stepRef, refTagKeysOf, fieldsWithRef, stepFileAbs, saveStepFile, keyOf,fileRef, fileNamePart, buildFileName, saveSource, replaceSource, sourcePath, STATUSES, DOC_TYPES, MAX_BYTES, MAX_NOTE, STATUS_DOC_TYPES, VERSIONING, isMigrated, sameJson, sortHistory, makeEvent, makeSnapshot, saveVersionFile, migrateHistory, safeRefNo, resolveStored, removeStored, removeProposalDir, validateFile, saveFile, normalize };

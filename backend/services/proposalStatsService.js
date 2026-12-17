@@ -32,7 +32,8 @@ function factsOf(p) {
     pending: sent && !confirmed && !rejected,
     status: STATUSES.includes(p.status) ? p.status : 'Draft',
     type: TYPES.some(([k]) => k === p.proposalType) ? p.proposalType : 'product',
-    section: sectionOf(docs.baseRefOf(p)).section || NO_SECTION
+    section: sectionOf(docs.baseRefOf(p)).section || NO_SECTION,
+    subSection: sectionOf(docs.baseRefOf(p)).subSection || NO_SECTION
   };
 }
 
@@ -95,6 +96,16 @@ function buildStats(proposals, { from, to, tzOffset = 0 } = {}) {
     .map(section => ({ section, generated: count(f => f.section === section) }))
     .sort((a, b) => (a.section === NO_SECTION) - (b.section === NO_SECTION) || b.generated - a.generated || a.section.localeCompare(b.section));
 
+  // every section with its sub-sections (SME: WPC1, WPSE, ...), so the page can show the sub-section details of one section
+  const subKeys = [...new Set(list.map(f => `${f.section}\u0000${f.subSection}`))];
+  const bySubSection = subKeys
+    .map(key => {
+      const [section, subSection] = key.split('\u0000');
+      const own = list.filter(f => f.section === section && f.subSection === subSection);
+      return { section, subSection, generated: own.length, sent: own.filter(f => f.sent).length, confirmed: own.filter(f => f.confirmed).length };
+    })
+    .sort((a, b) => a.section.localeCompare(b.section) || (a.subSection === NO_SECTION) - (b.subSection === NO_SECTION) || b.generated - a.generated || a.subSection.localeCompare(b.subSection));
+
   const months = list.map(f => monthOf(f.t, tzOffset)).sort();
   const byMonth = months.length
     ? monthsBetween(months[0], months[months.length - 1]).map(month => {
@@ -105,7 +116,7 @@ function buildStats(proposals, { from, to, tzOffset = 0 } = {}) {
     })
     : [];
 
-  return { totals, byStatus, byType, bySection, byMonth };
+  return { totals, byStatus, byType, bySection, bySubSection, byMonth };
 }
 
 module.exports = { buildStats, factsOf, monthOf, monthsBetween, NO_SECTION };

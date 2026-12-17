@@ -10,7 +10,7 @@ import { ArrowLeft, FileText, Sparkles, Layers, Upload, BarChart3 } from 'lucide
 //   count      number in "Generated Proposals (N)"; read from the server when not given
 //   type       'product' | 'solution' | 'productSolution': the template tab that "Upload Latest Template" pre-selects
 //   typeLabel  small label next to the Enterprise badge (the proposal type); none on the Product page
-//   showGenerate / showTemplate / showAnalytics  tab visibility (template and analytics: admins only)
+//   showGenerate / showTemplate / showAnalytics  tab visibility (template: admins only)
 export default function ProposalHubHeader({ activeTab = 'generator', onTab = null, count = null, type = 'product', typeLabel = '', generatePath = '/proposals/product', onGenerate = null, showGenerate = false, showTemplate = false, showAnalytics = false }) {
   const navigate = useNavigate();
   const [fetched, setFetched] = useState(null);

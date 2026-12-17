@@ -28,7 +28,7 @@ const DOC_SLOTS = {
 };
 const SLOT_LABELS = Object.fromEntries([...DOC_SLOTS.Confirmed, ...DOC_SLOTS.Completed].map(s => [s.type, s.label]));
 const DOC_MAX_BYTES = 10 * 1024 * 1024;
-const DOC_EXTS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'];
+const DOC_EXTS = ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'eml', 'msg'];
 const ACCEPT = DOC_EXTS.map(e => `.${e}`).join(',');
 const NOTE_MAX = 500;
 const NODE_WIDTH = 176;
@@ -43,7 +43,7 @@ const fmtShort = iso => { const d = new Date(iso); return isNaN(d) ? '—' : d.t
 
 function checkFile(file) {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
-  if (!DOC_EXTS.includes(ext)) return 'Only PDF, DOC, DOCX, JPG and PNG files are allowed.';
+  if (!DOC_EXTS.includes(ext)) return 'Only PDF, DOC, DOCX, JPG, PNG, EML and MSG files are allowed.';
   if (file.size > DOC_MAX_BYTES) return 'File is larger than 10 MB.';
   return null;
 }
@@ -300,7 +300,7 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
         {slots.length > 0 && (
           <div style={{ marginTop: 14 }}>
             <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#475569', marginBottom: 8 }}>
-              {editingCurrent ? `Documents for the current status (${[stepName(steps[steps.length - 1]), currentStatus].filter((v, k, a) => a.indexOf(v) === k).join(' ')}) — changes upload immediately` : `Documents for ${status} (PDF, DOC, DOCX, PNG or JPG, up to 10 MB)`}
+              {editingCurrent ? `Documents for the current status (${[stepName(steps[steps.length - 1]), currentStatus].filter((v, k, a) => a.indexOf(v) === k).join(' ')}) — changes upload immediately` : `Documents for ${status} (PDF, DOC, DOCX, PNG, JPG, EML or MSG, up to 10 MB)`}
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 10 }}>
               {slots.map(s => {

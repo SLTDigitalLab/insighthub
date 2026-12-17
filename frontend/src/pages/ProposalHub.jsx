@@ -18,7 +18,6 @@ import ProposalHubHeader from '../components/ProposalHubHeader';
 import ProposalReportPanel from '../components/ProposalReportPanel';
 import ProposalAnalytics from '../components/ProposalAnalytics';
 import { saveBlob } from '../utils/saveBlob';
-import { isProposalAdmin } from '../utils/proposalAccess';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
@@ -26,14 +25,14 @@ export default function ProposalHub() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics'
-  // Analytics is for admins only (the server refuses its numbers to anyone else)
-  const [activeTab, setActiveTab] = useState(activeTabParam === 'analytics' && !isProposalAdmin() ? 'generator' : activeTabParam);
+  // Analytics: everyone sees the numbers of the proposals they may see (the server filters them)
+  const [activeTab, setActiveTab] = useState(activeTabParam);
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
   const [archiveOnly] = useState(searchParams.get('only') === 'archive');
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [canDelete, setCanDelete] = useState(false); // admin or Section Manager
-  const [showReport, setShowReport] = useState(false); // the admin-only report export bar on the archive
+  const [showReport, setShowReport] = useState(false); // the report export bar on the archive
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [proposalUser, setProposalUser] = useState(null);
@@ -404,7 +403,7 @@ export default function ProposalHub() {
       )}
 
       {/* Top Header (shared with the Solution and Product + Solution pages) */}
-      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} showAnalytics={isAdmin} />
+      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} showAnalytics />
 
       {/* Main Content Area */}
       <main className="proposal-hub-main" style={{ flex: 1, padding: activeTab === 'generator' ? '20px 24px' : '32px 36px', maxWidth: activeTab === 'generator' ? '100%' : '1350px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
@@ -775,7 +774,7 @@ export default function ProposalHub() {
         )}
 
         {/* Analytics (admins only) */}
-        {isAdmin && activeTab === 'analytics' && <ProposalAnalytics />}
+        {activeTab === 'analytics' && <ProposalAnalytics />}
 
         {/* TAB 3: Generated Proposals Archive */}
         {activeTab === 'archive' && (
@@ -805,18 +804,16 @@ export default function ProposalHub() {
                 >
                   <RefreshCw size={14} className={loadingProposals ? 'spin' : ''} /> Refresh
                 </button>
-                {isAdmin && (
-                  <button
-                    onClick={() => setShowReport(v => !v)}
-                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: showReport ? '#0284c7' : '#e0f2fe', color: showReport ? '#ffffff' : '#0369a1', border: '1px solid #7dd3fc', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
-                  >
-                    <FileSpreadsheet size={14} /> Export Report
-                  </button>
-                )}
+                <button
+                  onClick={() => setShowReport(v => !v)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: showReport ? '#0284c7' : '#e0f2fe', color: showReport ? '#ffffff' : '#0369a1', border: '1px solid #7dd3fc', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+                >
+                  <FileSpreadsheet size={14} /> Export Report
+                </button>
               </div>
             </div>
 
-            {isAdmin && showReport && <ProposalReportPanel onClose={() => setShowReport(false)} />}
+            {showReport && <ProposalReportPanel onClose={() => setShowReport(false)} />}
 
             {loadingProposals ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>
@@ -845,20 +842,19 @@ export default function ProposalHub() {
                 <table style={{ width: '100%', minWidth: '920px', borderCollapse: 'collapse', textAlign: 'left', fontSize: '0.88rem' }}>
                   <thead>
                     <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Ref Number</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Customer Company</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Industry</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Products</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Date</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700 }}>Prepared By</th>
-                      <th style={{ padding: '12px 18px', color: '#475569', fontWeight: 700, textAlign: 'right' }}>Actions</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700 }}>Ref Number</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700 }}>Customer Company</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700 }}>Products</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700 }}>Date</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700 }}>Prepared By</th>
+                      <th style={{ padding: '12px 12px', color: '#475569', fontWeight: 700, textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredProposals.map((item, idx) => (
                       <React.Fragment key={item.id || idx}>
                       <tr style={{ borderBottom: '1px solid #f1f5f9', transition: 'background 0.15s ease' }} onMouseOver={e => e.currentTarget.style.background = '#f8fafc'} onMouseOut={e => e.currentTarget.style.background = '#ffffff'}>
-                        <td style={{ padding: '14px 18px', fontFamily: 'monospace', fontWeight: 700, color: '#0369a1', minWidth: 170, maxWidth: 260, wordBreak: 'break-all' }}>
+                        <td style={{ padding: '14px 12px', fontFamily: 'monospace', fontWeight: 700, color: '#0369a1', minWidth: 170, maxWidth: 260, wordBreak: 'break-all' }}>
                           {item.proposalType === 'solution' || item.proposalType === 'productSolution' ? item.refNo : ((item.fields && item.fields.refNo) || item.refNo)}
                           <span style={{ display: 'table', marginTop: 4, fontFamily: 'Inter, sans-serif', fontSize: '0.68rem', fontWeight: 700, padding: '2px 8px', borderRadius: 10, background: item.proposalType === 'solution' ? '#ede9fe' : (item.proposalType === 'productSolution' ? '#dcfce7' : '#e0f2fe'), color: item.proposalType === 'solution' ? '#6d28d9' : (item.proposalType === 'productSolution' ? '#166534' : '#0369a1') }}>
                             {item.proposalType === 'solution' ? 'Solution' : (item.proposalType === 'productSolution' ? 'Product + Solution' : 'Product')}
@@ -869,26 +865,21 @@ export default function ProposalHub() {
                             </span>
                           ) : null; })()}
                         </td>
-                        <td style={{ padding: '14px 18px', fontWeight: 700, color: '#0B2A6F' }}>
+                        <td style={{ padding: '14px 12px', fontWeight: 700, color: '#0B2A6F' }}>
                           {item.companyName}
                         </td>
-                        <td style={{ padding: '14px 18px', color: '#64748b' }}>
-                          <span style={{ fontSize: '0.78rem', background: '#f1f5f9', padding: '3px 8px', borderRadius: 4, fontWeight: 600 }}>
-                            {item.category || 'Enterprise'}
-                          </span>
-                        </td>
-                        <td style={{ padding: '14px 18px', color: '#475569', fontSize: '0.82rem' }}>
+                        <td style={{ padding: '14px 12px', color: '#475569', fontSize: '0.82rem' }}>
                           {Array.isArray(item.products) && item.products.length > 0 ? (
                             <span>{item.products.map(p => typeof p === 'object' ? p.name : p).slice(0, 2).join(', ')}{item.products.length > 2 ? ` +${item.products.length - 2}` : ''}</span>
                           ) : '—'}
                         </td>
-                        <td style={{ padding: '14px 18px', color: '#64748b', fontSize: '0.82rem' }}>
+                        <td style={{ padding: '14px 12px', color: '#64748b', fontSize: '0.82rem' }}>
                           {item.date ? new Date(item.date).toLocaleDateString() : '—'}
                         </td>
-                        <td style={{ padding: '14px 18px', color: '#64748b', fontSize: '0.82rem' }}>
+                        <td style={{ padding: '14px 12px', color: '#64748b', fontSize: '0.82rem' }}>
                           {item.generatedBy || item.generatorName || 'Account Manager'}
                         </td>
-                        <td style={{ padding: '14px 18px', textAlign: 'right' }}>
+                        <td style={{ padding: '14px 12px', textAlign: 'right' }}>
                           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, alignItems: 'center' }}>
                             {/* Only Draft / Revised proposals can be edited: for every other status View takes the place of Edit */}
                             <button
@@ -942,7 +933,7 @@ export default function ProposalHub() {
                       </tr>
                       {expandedRef === item.id && (
                         <tr id={`proposal-panel-${item.id}`} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td colSpan={7} style={{ padding: 0 }}>
+                          <td colSpan={6} style={{ padding: 0 }}>
                             <div style={{ width: 0, minWidth: '100%' }}>
                               <ProposalStatusPanel key={item.id} proposal={item} userEmail={userEmail} onChanged={handleStatusChanged} onEdit={() => handleEditProposal(item)} showToast={showToast} />
                             </div>

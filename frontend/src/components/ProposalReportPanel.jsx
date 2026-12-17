@@ -5,8 +5,8 @@ import { Download, Loader2, AlertCircle, FileSpreadsheet, FileText, X } from 'lu
 import { DATE_FORMAT, DATE_PRESETS, dayOf, reportAoa, dayRange, reportFileName } from '../utils/proposalReport';
 import { buildReportPdf } from '../utils/proposalReportPdf';
 
-// Admin-only bar on the Generated Proposals archive: pick a date range and export the proposals generated in it in the client's
-// report format. The server checks the admin role again (GET /api/proposals/report).
+// Bar on the Generated Proposals archive: pick a date range and export the proposals generated in it in the client's
+// report format. The server only reports the proposals the caller may see (GET /api/proposals/report).
 
 const inputStyle = { padding: '7px 10px', fontSize: '0.85rem', border: '1px solid #cbd5e1', borderRadius: 8, outline: 'none', background: '#ffffff', color: '#334155' };
 const labelStyle = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.75rem', fontWeight: 700, color: '#475569' };

@@ -78,6 +78,19 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     assert.deepStrictEqual(await listOf('sm.ep@slt.com.lk'), ['P-AM3', 'P-MOB']);
     assert.deepStrictEqual(await listOf('sm.cpn@slt.com.lk'), ['P-AM1', 'P-AM2', 'P-SMCPN'], 'the other manager does not get it');
   });
+  await ok('Analytics and the report count only the proposals the caller may see', async () => {
+    const generated = async email => { const r = await axios.get(`${base}/stats`, as(email)); assert.strictEqual(r.status, 200, JSON.stringify(r.data)); return r.data.totals.generated; };
+    const preparedBy = async email => { const r = await axios.get(`${base}/report`, as(email)); assert.strictEqual(r.status, 200, JSON.stringify(r.data)); return r.data.rows.map(x => x.preparedBy).sort(); };
+    assert.strictEqual(await generated('dineshpi@slt.com.lk'), Object.keys(p).length, 'admin: all');
+    assert.strictEqual(await generated('am1@slt.com.lk'), 1, 'account manager: only theirs');
+    assert.strictEqual(await generated('sm.ep@slt.com.lk'), 2, 'Section Manager: their team (EP account manager + the Mobitel user an admin gave them)');
+    assert.strictEqual(await generated('sm.cpn@slt.com.lk'), 3, 'Section Manager: own + their account managers');
+    assert.deepStrictEqual(await preparedBy('am1@slt.com.lk'), ['am1@slt.com.lk']);
+    assert.deepStrictEqual(await preparedBy('sm.cpn@slt.com.lk'), ['am1@slt.com.lk', 'am2@slt.com.lk', 'sm.cpn@slt.com.lk']);
+    assert.strictEqual((await preparedBy('dineshpi@slt.com.lk')).length, Object.keys(p).length);
+    assert.strictEqual((await axios.get(`${base}/stats`, as(''))).status, 401);
+    assert.strictEqual((await axios.get(`${base}/report`, as('stranger@x.com'))).status, 403);
+  });
   await ok('no email or an unknown user: no list', async () => {
     assert.strictEqual((await axios.get(`${base}/saved`, as(''))).status, 401);
     assert.strictEqual((await axios.get(`${base}/saved`, as('stranger@x.com'))).status, 403);

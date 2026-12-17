@@ -56,6 +56,17 @@ test('by section: blank references are "Not set", listed last', () => {
   ]);
 });
 
+test('by sub-section: old REBM references count as SME', () => {
+  const withOld = [...list, proposal('SLTM-REBM-WPSE-7', 'product', '12-07', [ev('Draft', '12-07'), ev('Sent', '12-08')])];
+  const stats = buildStats(withOld);
+  assert.deepStrictEqual(stats.bySection.find(s => s.section === 'SME'), { section: 'SME', generated: 4 });
+  assert.ok(!stats.bySection.some(s => s.section === 'REBM'));
+  assert.deepStrictEqual(stats.bySubSection.filter(s => s.section === 'SME'), [
+    { section: 'SME', subSection: 'WPC1', generated: 3, sent: 2, confirmed: 2 },
+    { section: 'SME', subSection: 'WPSE', generated: 1, sent: 1, confirmed: 0 }
+  ]);
+});
+
 test('by month, in the viewer time zone, with no gaps', () => {
   assert.deepStrictEqual(buildStats(list).byMonth.map(m => [m.month, m.generated, m.sent, m.confirmed]), [['2026-11', 2, 2, 2], ['2026-12', 4, 2, 0]]);
   assert.strictEqual(monthOf(Date.parse('2026-11-30T20:00:00.000Z'), -330), '2026-12'); // Colombo is UTC+5:30

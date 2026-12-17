@@ -18,7 +18,8 @@ const SECTION_BY_TOKEN = Object.fromEntries((SECTIONS || []).map(s => [norm(s), 
 function sectionOf(baseRef) {
   const [prefix, sec, sub] = String(baseRef || '').trim().split('-');
   if (prefix !== 'SLTM' || !sec || !sub) return { section: '', subSection: '' };
-  return { section: SECTION_BY_TOKEN[sec] || sec, subSection: sub };
+  // old references were made when SME was called REBM (the section was renamed): they count as SME
+  return { section: sec === 'REBM' ? 'SME' : (SECTION_BY_TOKEN[sec] || sec), subSection: sub };
 }
 
 // The reference of the latest document the proposal has. A Rejected step prints the base, so it is skipped: the last document before it counts.

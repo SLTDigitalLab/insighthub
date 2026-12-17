@@ -6,8 +6,8 @@ import {
 import { AlertCircle, Loader2, FileText, Send, RotateCcw, CheckCircle2, Flag, XCircle, Clock, Percent } from 'lucide-react';
 import { DATE_PRESETS, dayOf, dayRange } from '../utils/proposalReport';
 
-// Admin-only Analytics tab of the Proposal Hub: what happened to the proposals generated in a date range.
-// The numbers come from GET /api/proposals/stats (backend/services/proposalStatsService.js), which checks the admin role again.
+// Analytics tab of the Proposal Hub (the proposals the signed-in user may see): what happened to the proposals generated in a date range.
+// The numbers come from GET /api/proposals/stats (backend/services/proposalStatsService.js), which only counts the proposals the caller may see.
 // Colours: one series = slot 1 blue; the monthly chart's two series = blue + orange (validated pair, with visible count labels because the
 // orange is under 3:1 on white); the funnel = an ordinal blue ramp (validated, light end 2.06:1); the donuts = categorical slots in fixed
 // order, each slice keeping its own colour whatever else is empty (validated adjacent and around the ring; several slots are under 3:1 on
@@ -151,6 +151,7 @@ export default function ProposalAnalytics() {
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [subPick, setSubPick] = useState('SME');
 
   useEffect(() => {
     let cancelled = false;
@@ -182,6 +183,12 @@ export default function ProposalAnalytics() {
   const statusSlices = STATUS_SLICES.map(sl => ({ name: sl.name, color: sl.color, value: sl.of.reduce((n, s) => n + statusCount(s), 0) }));
   const typeSlices = stats ? stats.byType.map(x => ({ name: x.label, color: TYPE_COLORS[x.type], value: x.generated })) : [];
   const bySection = stats ? stats.bySection.map(s => ({ name: s.section, count: s.generated })) : [];
+  // sub-section details of one section (SME first); the choice lists the sections that have proposals
+  const subSections = stats && stats.bySubSection ? stats.bySubSection : [];
+  const sectionChoices = [...new Set(subSections.map(s => s.section))].filter(s => s !== 'Not set');
+  const subSection = sectionChoices.includes(subPick) ? subPick : (sectionChoices.includes('SME') ? 'SME' : (sectionChoices[0] || ''));
+  const subRows = subSections.filter(s => s.section === subSection);
+  const bySub = subRows.map(s => ({ name: s.subSection, count: s.generated }));
   const byMonth = stats ? stats.byMonth.map(m => ({ ...m, name: monthLabel(m.month) })) : [];
   const rateMonths = byMonth.filter(m => m.confirmationRate !== null);
 
@@ -295,6 +302,17 @@ export default function ProposalAnalytics() {
             <Card title="Proposals by section" note="From the reference number; 'Not set' when the creator had no section (e.g. admins)."
               table={{ head: ['Section', 'Proposals'], rows: bySection.map(s => [s.name, s.count]) }}>
               {none ? <Empty /> : <HBars data={bySection} dataKey="count" name="Proposals" />}
+            </Card>
+
+            <Card title={`${subSection || 'SME'} proposals by sub-section`} note="The sub-section is the third part of the reference number (SLTM-SME-WPC1-...)."
+              table={{ head: ['Sub-section', 'Generated', 'Sent', 'Confirmed'], rows: subRows.map(s => [s.subSection, s.generated, s.sent, s.confirmed]) }}>
+              {sectionChoices.length > 1 && (
+                <select value={subSection} onChange={e => setSubPick(e.target.value)} aria-label="Section"
+                  style={{ marginBottom: 8, padding: '5px 10px', borderRadius: 8, border: '1px solid #cbd5e1', fontSize: '0.8rem', background: '#fff' }}>
+                  {sectionChoices.map(s => <option key={s} value={s}>{s}</option>)}
+                </select>
+              )}
+              {none || !bySub.length ? <Empty text="No proposals for this section in these dates." /> : <HBars data={bySub} dataKey="count" name="Proposals" />}
             </Card>
           </div>
         </>

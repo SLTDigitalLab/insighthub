@@ -298,21 +298,25 @@ router.get('/saved', requireUser, (req, res) => {
   }
 });
 
-// Admin report (the client's report format): the proposals generated in [from, to), ISO timestamps, either optional. The UI builds the Excel.
-router.get('/report', requireAdmin.withMessage('Only administrators can export the proposal report'), (req, res) => {
+// The proposals the caller may see (the same rule as the Generated Proposals list): admins all, a Section Manager their own + their account
+// managers', everyone else their own. The report and the Analytics numbers are made from these only.
+const visibleProposals = req => proposalStorage.getAllProposals().filter(p => userService.canSeeProposal(req.viewer, p));
+
+// Report (the client's report format): the proposals generated in [from, to), ISO timestamps, either optional. The UI builds the Excel.
+router.get('/report', requireUser, (req, res) => {
   try {
-    const rows = proposalReport.buildReport(proposalStorage.getAllProposals(), { from: req.query.from, to: req.query.to });
+    const rows = proposalReport.buildReport(visibleProposals(req), { from: req.query.from, to: req.query.to });
     res.json({ success: true, count: rows.length, rows });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Admin Analytics page: the numbers of the proposals generated in [from, to). tzOffset (minutes, the browser's getTimezoneOffset) puts each
-// proposal in the viewer's month.
-router.get('/stats', requireAdmin.withMessage('Only administrators can see proposal analytics'), (req, res) => {
+// Analytics page: the numbers of the proposals generated in [from, to), of the proposals the caller may see. tzOffset (minutes, the browser's
+// getTimezoneOffset) puts each proposal in the viewer's month.
+router.get('/stats', requireUser, (req, res) => {
   try {
-    const stats = proposalStats.buildStats(proposalStorage.getAllProposals(), { from: req.query.from, to: req.query.to, tzOffset: req.query.tzOffset });
+    const stats = proposalStats.buildStats(visibleProposals(req), { from: req.query.from, to: req.query.to, tzOffset: req.query.tzOffset });
     res.json({ success: true, ...stats });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -410,7 +414,7 @@ function versionSummaries(p) {
 }
 
 const uploadError = err => (err.code === 'LIMIT_FILE_SIZE' ? 'File is larger than 10 MB' : err.code === 'LIMIT_UNEXPECTED_FILE' ? 'Unexpected upload field' : err.message);
-const BAD_FILE = 'Only PDF, DOC, DOCX, JPG and PNG files are allowed';
+const BAD_FILE = 'Only PDF, DOC, DOCX, JPG, PNG, EML and MSG files are allowed';
 
 // Builds the stored doc record for an uploaded multer file (writes the file to disk)
 function storeUpload(refNo, docType, file, email) {
