@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "help-improve-service",
-        "responseMode": "lastNode",
+        "responseMode": "onReceived",
         "options": {}
       },
       "id": "4741e62e-2678-4f38-be13-438f57256ce2",
@@ -34,7 +34,8 @@
       "position": [
         48,
         -96
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -176,6 +177,48 @@
         384,
         -96
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook1').first().json.body.callbackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Webhook1').first().json.body.jobId, callbackToken: $('Webhook1').first().json.body.callbackToken, success: true, results: $json.results }) }}",
+        "options": {}
+      },
+      "id": "1b22cf42-ae75-44d1-8ecc-0a5f64a96399",
+      "name": "Send Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        -96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook1').first().json.body.callbackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Webhook1').first().json.body.jobId, callbackToken: $('Webhook1').first().json.body.callbackToken, success: false, error: 'The service improvement agent failed' }) }}",
+        "options": {}
+      },
+      "id": "7ae539a9-6016-4374-9d5d-65af7a62adea",
+      "name": "Send Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        624,
+        104
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     }
   ],
   "connections": {
@@ -195,6 +238,13 @@
         [
           {
             "node": "Format Response1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Failure",
             "type": "main",
             "index": 0
           }
@@ -251,6 +301,17 @@
           {
             "node": "AI Agent1",
             "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response1": {
+      "main": [
+        [
+          {
+            "node": "Send Results",
+            "type": "main",
             "index": 0
           }
         ]

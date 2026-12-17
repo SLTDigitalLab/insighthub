@@ -8,6 +8,7 @@ import { Search, Building2, MapPin, Star, Download, ChevronDown, ChevronRight, A
 import { saveProposalFields, downloadProposalStepFile } from '../api';
 import ViewOnlyBanner from './ViewOnlyBanner';
 import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
+import { saveBlob } from '../utils/saveBlob';
 // Same icon library the Dashboard already uses
 import ConfirmModal from './ConfirmModal';
 
@@ -34,18 +35,6 @@ async function exportFile(fields, format) {
   // Backend fills the template with these fields and returns a .docx or .pdf
   const match = (res.headers['content-disposition'] || '').match(/filename="?([^"]+)"?/);
   return { blob: res.data, fileName: match ? match[1] : `SLT_Proposal.${format}` };
-}
-
-function saveBlob(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = fileName;
-  document.body.appendChild(a);
-  a.click();
-  // Triggers the browser download
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 const MAX_DIAGRAM_BYTES = 10 * 1024 * 1024; // the server refuses larger diagram uploads too
@@ -664,7 +653,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
     <div style={S.bizBar}>
       {/* from the editor this goes back to the product list; Generate there makes a NEW proposal (new reference), this one is kept as it is */}
       <button style={S.ghost} onClick={() => setStep(step === 'edit' ? 'products' : 'search')}
-        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays as it is in Generated Proposals.' : undefined}>
+        title={step === 'edit' ? 'Choose other products and generate a new proposal. This proposal stays saved as it is.' : undefined}>
         <ArrowLeft size={16} /> {step === 'edit' ? 'Pick other products (new proposal)' : 'Change business'}
       </button>
       <div style={{ minWidth: 0, flex: 1 }}>
@@ -1281,7 +1270,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
         title="Leave without saving?"
         message={saveTarget
           ? 'You have edits on this proposal that are not saved. Click "Save changes" first to keep them, or leave and lose them.'
-          : 'You have edits on this proposal that are not saved. The generated proposal is in Generated Proposals, but the edits made after generating will be lost.'}
+          : 'You have edits on this proposal that are not saved. The generated proposal is saved, but the edits made after generating will be lost.'}
         confirmText="Leave without saving"
         cancelText="Stay on this page"
         variant="warning"

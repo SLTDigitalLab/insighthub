@@ -410,7 +410,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const startOver = () => (onStartOver ? onStartOver() : backToUpload()); // the Product + Solution page starts again at its product step
 
   // ---- views ----
-  const header = <ProposalHubHeader activeTab="generator" type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} showGenerate showTemplate={isAdmin} />;
+  const header = <ProposalHubHeader activeTab="generator" type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} showGenerate showTemplate={isAdmin} showAnalytics={isAdmin} />;
 
   const errorBox = error && (
     <div style={{ marginBottom: 16, padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b', fontSize: '0.87rem', display: 'flex', gap: 8 }}>

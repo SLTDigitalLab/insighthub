@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Download, X, AlertCircle, FileText, Eye } from 'lucide-react';
 import { getProposalVersion, downloadProposalStepFile } from '../api';
 import { isEditableStatus, wordBlockedFor, stepName } from '../utils/proposalSteps';
+import { saveBlob } from '../utils/saveBlob';
 
 // Read-only view of one step of the version history timeline (Original, V1, V2...): the step's note and documents, and the
 // proposal content as it was at that step (the content snapshot of the step's version), with Word / PDF downloads of that content.
@@ -101,11 +102,7 @@ export default function ProposalVersionView({ refNo, proposal, item, docRef, isC
     setBusy(format);
     try {
       const { blob, fileName } = await downloadProposalStepFile(refNo, format, step.id, userEmail);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.setAttribute('download', fileName); // named after the step's document reference, e.g. SLTM-SME-WPE-48213-V3.docx
-      document.body.appendChild(a); a.click(); a.remove();
-      window.URL.revokeObjectURL(url);
+      saveBlob(blob, fileName); // named after the step's document reference, e.g. SLTM-SME-WPE-48213-V3.docx
     } catch (err) {
       let msg = `Failed to download the ${format.toUpperCase()} of ${label}.`;
       try { const body = err.response && err.response.data; msg = (body instanceof Blob ? JSON.parse(await body.text()) : body || {}).error || msg; } catch { /* keep the default */ }
