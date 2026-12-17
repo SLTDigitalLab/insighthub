@@ -1,3 +1,4 @@
+import ExtraTablesEditor from './ExtraTablesEditor.jsx';
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 // React hooks for state, effects, memoised lists and DOM refs
 import axios from 'axios';
@@ -336,6 +337,15 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   // A section the rep removed is listed in fields.removedSections ('about'); the server leaves it out of the PDF / Word file
   const aboutRemoved = !!fields && (fields.removedSections || []).includes('about');
   const setAboutRemoved = on => setFields(f => ({ ...f, removedSections: on ? [...new Set([...(f.removedSections || []), 'about'])] : (f.removedSections || []).filter(x => x !== 'about') }));
+  // "Your investment" columns (Phase 2 v4 #2): fields.investmentColumns = [{ key, label }] in print order; none stored = the template's five.
+  // A standard column with no label prints the template's own header; extra1..extra4 are columns the rep added.
+  const invCols = invColsOf(fields);
+  const setInvCols = next => setFields(f => ({ ...f, investmentColumns: next }));
+  const addInvCol = () => {
+    const used = new Set(invCols.map(c => c.key));
+    const key = ['extra1', 'extra2', 'extra3', 'extra4'].find(k => !used.has(k));
+    if (key) setInvCols([...invCols, { key, label: '' }]);
+  };
   const setRow = (list, i, key, value) => setFields(f => ({ ...f, [list]: f[list].map((r, n) => (n === i ? { ...r, [key]: value } : r)) }));
   const addRow = (list, empty) => setFields(f => ({ ...f, [list]: [...(f[list] || []), empty] }));
   const delRow = (list, i) => setFields(f => ({ ...f, [list]: f[list].filter((_, n) => n !== i) }));
@@ -1052,21 +1062,32 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
 
           <Section title="Your investment (LKR)">
             {logoHome === 'investment' && logoCard}
+            <div style={{ ...S.card, marginBottom: 8 }}>
+              <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: 6 }}>Table columns (rename, remove or add)</div>
+              {invCols.map((c, k) => (
+                <div key={c.key} style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+                  <input style={{ ...S.input, flex: 1 }} placeholder={invStd(c.key) ? invStd(c.key).title : 'Column name'} value={c.label} onChange={e => setInvCols(invCols.map((x, n) => (n === k ? { ...x, label: e.target.value } : x)))} />
+                  <button style={S.del} disabled={invCols.length <= 1} title="Remove this column from the table" onClick={() => setInvCols(invCols.filter((_, n) => n !== k))}><Trash2 size={14} /></button>
+                </div>
+              ))}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button style={S.add} disabled={invCols.length >= INV_STD.length + 4 || invCols.filter(c => c.key.startsWith('extra')).length >= 4} onClick={addInvCol}><Plus size={14} /> Add column</button>
+                {fields.investmentColumns && <button style={S.add} onClick={() => setFields(f => { const { investmentColumns, ...rest } = f; return rest; })}>Reset to the template's columns</button>}
+              </div>
+            </div>
             {fields.investment.map((r, i) => (
               <div key={i} style={S.card}>
-                <input style={{ ...S.input, width: '100%', boxSizing: 'border-box', fontWeight: 600 }} placeholder="Description" value={r.description} onChange={e => setRow('investment', i, 'description', e.target.value)} />
-                <div className="proposal-two-col" style={{ ...S.two, marginTop: 6 }}>
-                  <input style={S.input} placeholder="Speed" value={r.bandwidth} onChange={e => setRow('investment', i, 'bandwidth', e.target.value)} />
-                  <input style={S.input} placeholder="QoS template" value={r.qosTemplate || ''} onChange={e => setRow('investment', i, 'qosTemplate', e.target.value)} />
-                  <input style={S.input} placeholder="One-time" inputMode="decimal" value={r.oneTimeCharge} onChange={e => setRow('investment', i, 'oneTimeCharge', e.target.value)} />
-                  <input style={S.input} placeholder="Monthly" inputMode="decimal" value={r.monthlyRental} onChange={e => setRow('investment', i, 'monthlyRental', e.target.value)} />
+                <div className="proposal-two-col" style={S.two}>
+                  {invCols.map(c => (
+                    <input key={c.key} style={{ ...S.input, ...(c.key === 'description' ? { fontWeight: 600 } : {}) }} placeholder={invTitle(c)} inputMode={invStd(c.key) && invStd(c.key).money ? 'decimal' : undefined} value={r[c.key] || ''} onChange={e => setRow('investment', i, c.key, e.target.value)} />
+                  ))}
                 </div>
-                {/* Speed / QoS Template / One Time Charge / Monthly Rental, the four value columns of the template's table */}
                 <button style={{ ...S.del, marginTop: 4 }} onClick={() => delRow('investment', i)}><Trash2 size={14} /> Remove row</button>
               </div>
             ))}
             <button style={S.add} onClick={() => addRow('investment', { description: '', bandwidth: '', qosTemplate: '', oneTimeCharge: '', monthlyRental: '' })}><Plus size={14} /> Add row</button>
             <p style={S.meta}>Blank prices print as "On request"; a blank QoS template prints "N/A".</p>
+            <ExtraTablesEditor tables={fields.extraTables} onChange={next => setFields(f => { const { extraTables, ...rest } = f; return next.length ? { ...rest, extraTables: next } : rest; })} />
           </Section>
 
           <Section title="Terms and conditions">
@@ -1284,6 +1305,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
 
 function ProposalDocumentPreview({ fields, byId, accent }) {
   if (!fields) return null;
+  const invCols = invColsOf(fields);
   const navy = '#0B2A6F';
   const border = '1px solid #e2e8f0';
 
@@ -1465,26 +1487,34 @@ function ProposalDocumentPreview({ fields, byId, accent }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
               <thead>
                 <tr style={{ background: '#0f172a', color: '#ffffff' }}>
-                  <th style={{ padding: '8px 12px', fontWeight: 700 }}>Description</th>
-                  <th style={{ padding: '8px 12px', fontWeight: 700 }}>Speed</th>
-                  <th style={{ padding: '8px 12px', fontWeight: 700 }}>QoS Template</th>
-                  <th style={{ padding: '8px 12px', fontWeight: 700, textAlign: 'right' }}>One-Time (LKR)</th>
-                  <th style={{ padding: '8px 12px', fontWeight: 700, textAlign: 'right' }}>Monthly Rental (LKR)</th>
+                  {invCols.map(c => <th key={c.key} style={{ padding: '8px 12px', fontWeight: 700, textAlign: invStd(c.key) && invStd(c.key).money ? 'right' : 'left' }}>{invTitle(c)}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {(fields.investment || []).map((row, i) => (
                   <tr key={i} style={{ borderBottom: '1px solid #e2e8f0', background: i % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
-                    <td style={{ padding: '8px 12px', fontWeight: 600 }}>{row.description || '—'}</td>
-                    <td style={{ padding: '8px 12px', color: '#475569' }}>{row.bandwidth || '—'}</td>
-                    <td style={{ padding: '8px 12px', color: '#475569' }}>{row.qosTemplate || 'N/A'}</td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600 }}>{row.oneTimeCharge || ''}</td>
-                    <td style={{ padding: '8px 12px', textAlign: 'right', fontWeight: 600, color: '#0369a1' }}>{row.monthlyRental || ''}</td>
+                    {invCols.map(c => <td key={c.key} style={{ padding: '8px 12px', color: '#475569', textAlign: invStd(c.key) && invStd(c.key).money ? 'right' : 'left', fontWeight: c.key === 'description' || (invStd(c.key) && invStd(c.key).money) ? 600 : 400 }}>{row[c.key] || (c.key === 'qosTemplate' ? 'N/A' : (c.key === 'description' || c.key === 'bandwidth' ? '—' : ''))}</td>)}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          {(fields.extraTables || []).map((t, ti) => (
+            <div key={ti} style={{ marginTop: 14 }}>
+              {t.title && <div style={{ fontWeight: 700, fontSize: '0.86rem', marginBottom: 4 }}>{t.title}</div>}
+              <div style={{ overflowX: 'auto', border: border, borderRadius: 6 }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', textAlign: 'left' }}>
+                  <tbody>
+                    {t.rows.map((r, ri) => (
+                      <tr key={ri} style={{ borderBottom: '1px solid #e2e8f0', background: t.header && ri === 0 ? '#e7eef8' : '#fff' }}>
+                        {r.map((c, ci) => <td key={ci} style={{ padding: '8px 12px', fontWeight: t.header && ri === 0 ? 700 : 400 }}>{c}</td>)}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
           <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 8 }}>
             * Note: Applicable government taxes extra. Commitment Period: <strong>{fields.ackCommitment || ''}</strong>.
           </div>
@@ -1566,6 +1596,19 @@ function RemovedSection({ title, onRestore }) {
 }
 
 const BORDER = '1px solid var(--border-color, #e2e8f0)';
+// the five columns of the template's "Your investment" table: field key, editor placeholder, name used in the editor
+const INV_STD = [
+  { key: 'description', ph: 'Description', title: 'Description' },
+  { key: 'bandwidth', ph: 'Speed', title: 'Speed' },
+  { key: 'qosTemplate', ph: 'QoS template', title: 'QoS template' },
+  { key: 'oneTimeCharge', ph: 'One-time', title: 'One-time charge', money: true },
+  { key: 'monthlyRental', ph: 'Monthly', title: 'Monthly rental', money: true },
+];
+
+const invColsOf = f => (Array.isArray(f?.investmentColumns) && f.investmentColumns.length ? f.investmentColumns : INV_STD.map(c => ({ key: c.key, label: '' })));
+const invStd = key => INV_STD.find(c => c.key === key);
+const invTitle = c => c.label || (invStd(c.key) ? invStd(c.key).title : 'New column');
+
 const S = {
   searchRow: { display: 'flex', gap: 12, marginBottom: 24, flexWrap: 'wrap' },
   searchBox: { flex: '1 1 240px', width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 12, border: BORDER, borderRadius: 12, padding: '0 18px', background: '#fff', minHeight: 56 },

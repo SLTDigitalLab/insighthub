@@ -34,6 +34,7 @@ function formatMoney(v, decimalsOnly = false) {
   return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+const { EXTRA_KEY } = require('./investmentColumnsService');
 function dataFor(tags, values, inLoop = false) {
   const src = values && typeof values === 'object' ? values : {};
   const data = {};
@@ -41,7 +42,9 @@ function dataFor(tags, values, inLoop = false) {
     const v = src[tag.name];
     if (tag.type === 'loop') {
       const rows = Array.isArray(v) ? v.filter(r => r && typeof r === 'object') : [];
-      data[tag.name] = rows.map(row => ({ ...dataFor(tag.children, row, true), [GROUP_FLAG]: row[GROUP_FLAG] === true }));
+      // the Product + Solution investment table can carry columns the rep added (extra1..extra4, investmentColumnsService.js)
+      const extras = row => (tag.name === 'investment' ? Object.fromEntries(Object.keys(row).filter(k => EXTRA_KEY.test(k)).map(k => [k, String(row[k] == null ? '' : row[k])])) : {});
+      data[tag.name] = rows.map(row => ({ ...dataFor(tag.children, row, true), ...extras(row), [GROUP_FLAG]: row[GROUP_FLAG] === true }));
     } else if (tag.type === 'rawXml') {
       // a structured block (introduction + items) is turned into paragraphs here, from its text; plain text prints as it always did
       data[tag.name] = structured.isStructured(v) ? structured.toXml(structured.forPrint(tag.name, v)) : textToOoxml(v);

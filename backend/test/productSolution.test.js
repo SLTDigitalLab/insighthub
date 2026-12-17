@@ -390,6 +390,24 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
     assert.deepStrictEqual(last.products.map(x => x.id), productIds);
     assert.strictEqual(p.fields.refNo, 'SLTM-SME-WPE-SPED-7');
   });
+  await ok('Regenerate with a revised Excel: same reference, a new version, the old Excel is kept, the new one is used from now on', async () => {
+    const docsSvc = require('../services/proposalDocsService');
+    const before = JSON.parse(Buffer.from((await http2('get', `/product-solution/${first.id}`)).data).toString()).proposal;
+    const up = solution.createUpload({ buffer: WITH_REF, filename: 'revised quotation.xlsx', email: 'rep@example.com' });
+    const bad = await http2('post', `/product-solution/${first.id}/regenerate`, { user: { name: 'U' }, uploadId: up.uploadId, sheetName: 'No such sheet' });
+    assert.strictEqual(bad.status, 400, 'a sheet that is not in the workbook is refused');
+    assert.strictEqual((await http2('post', `/product-solution/${first.id}/regenerate`, { user: { name: 'U' }, uploadId: '00000000-0000-0000-0000-000000000000', sheetName: 'Quote' })).status, 404, 'an unknown upload');
+    const r = await http2('post', `/product-solution/${first.id}/regenerate`, { user: { name: 'U' }, uploadId: up.uploadId, sheetName: 'Quote' });
+    assert.strictEqual(r.status, 200, Buffer.from(r.data).toString());
+    const p = JSON.parse(Buffer.from(r.data).toString()).proposal;
+    assert.strictEqual(p.refNo, before.refNo, 'the reference does not change');
+    assert.strictEqual(p.currentVersion, before.currentVersion + 1);
+    assert.strictEqual(p.solution.sourceName, 'revised quotation.xlsx');
+    const current = docsSvc.sourcePath(docsSvc.keyOf(p));
+    assert.ok(current && fs.readFileSync(current).equals(WITH_REF), 'the revised Excel is the stored one');
+    assert.ok(fs.existsSync(path.join(path.dirname(current), `source-v${before.currentVersion}.xlsx`)), 'the Excel of the previous version is kept');
+    assert.throws(() => solution.loadPending(up.uploadId), /no longer available/, 'the upload is used up');
+  });
   await ok('the original Excel can be downloaded; the product editor route refuses to save this type', async () => {
     const src = await http2('get', `/product-solution/${first.id}/source`);
     assert.strictEqual(src.status, 200);

@@ -132,7 +132,8 @@ const resolveRef = guardProposal;
 router.post('/:id/regenerate', resolveRef, async (req, res) => {
   try {
     const user = (req.body && req.body.user) || {};
-    const result = await solution.regenerate(req.params.id, { ...user, email: user.email || req.userEmail });
+    const { uploadId, sheetName } = req.body || {}; // a revised quotation Excel (uploaded with /upload first), else the stored one is used
+    const result = await solution.regenerate(req.params.id, { ...user, email: user.email || req.userEmail }, { uploadId, sheetName });
     versionSvc.storeVersionFiles(docs.keyOf(result.proposal), result.proposal.currentVersion);
     res.json({ success: true, ...result });
   } catch (e) { send(res, e, 'regenerate'); }

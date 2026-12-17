@@ -275,8 +275,9 @@ export const exportSolutionProposal = async ({ fields, templateId, companyName, 
 };
 
 // Runs the AI agent again on the stored Excel and sheet (same reference number); the server replaces the values
-export const regenerateSolutionProposal = async (refNo, user, email) => {
-  const response = await axios.post(solutionUrl(`/${encodeURIComponent(refNo)}/regenerate`), { user }, { headers: proposalAuth(email), timeout: 200000 });
+// revised = { uploadId, sheetName } of a revised quotation Excel uploaded first (uploadSolutionExcel); omitted = the stored Excel is used
+export const regenerateSolutionProposal = async (refNo, user, email, revised) => {
+  const response = await axios.post(solutionUrl(`/${encodeURIComponent(refNo)}/regenerate`), { user, ...(revised || {}) }, { headers: proposalAuth(email), timeout: 200000 });
   return response.data;
 };
 
@@ -314,19 +315,21 @@ export const getProductSolutionProposal = async (refNo, email) => {
 };
 
 // diagrams: undefined = unchanged, else product id -> the rep's own network diagram for this proposal ({} = all back to the defaults)
-export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo, diagrams) => {
-  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagrams }, { headers: proposalAuth(email), timeout: 60000 });
+// investmentColumns: undefined = unchanged, [] = back to the template's columns, else the Your Investment columns [{ key, label }]
+// extraTables: undefined = unchanged, [] = none, else the tables printed under Your Investment
+export const saveProductSolutionFields = async (refNo, fields, companyName, email, logo, diagrams, investmentColumns, extraTables) => {
+  const response = await axios.put(psUrl(`/${encodeURIComponent(refNo)}/fields`), { fields, companyName, logo, diagrams, investmentColumns, extraTables }, { headers: proposalAuth(email), timeout: 60000 });
   return response.data;
 };
 
 // Returns a Blob (Word or PDF)
-export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagrams }, email) => {
-  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo, diagrams }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
+export const exportProductSolutionProposal = async ({ fields, templateId, companyName, format, id, logo, diagrams, investmentColumns, extraTables }, email) => {
+  const response = await axios.post(psUrl('/export'), { fields, templateId, companyName, format, id, logo, diagrams, investmentColumns, extraTables }, { headers: proposalAuth(email), responseType: 'blob', timeout: 180000 });
   return response.data;
 };
 
-export const regenerateProductSolutionProposal = async (refNo, user, email) => {
-  const response = await axios.post(psUrl(`/${encodeURIComponent(refNo)}/regenerate`), { user }, { headers: proposalAuth(email), timeout: 600000 });
+export const regenerateProductSolutionProposal = async (refNo, user, email, revised) => {
+  const response = await axios.post(psUrl(`/${encodeURIComponent(refNo)}/regenerate`), { user, ...(revised || {}) }, { headers: proposalAuth(email), timeout: 600000 });
   return response.data;
 };
 

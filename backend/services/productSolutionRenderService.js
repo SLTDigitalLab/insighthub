@@ -15,6 +15,8 @@ const { removeSectionByTag } = require('./sectionRemovalService');
 const { justifyTerms } = require('./termsService');
 const { alignSignatureColumns } = require('./signatureColumnsService');
 const { alignBarSectionText } = require('./barSectionIndentService');
+const invCols = require('./investmentColumnsService');
+const extraTables = require('./extraTablesService');
 
 // Fills the stored PRODUCT + SOLUTION template with the (edited) values. Same idea as solutionRenderService: the data is built from the
 // template's own tags (text -> string, raw XML -> paragraphs, loop -> rows), so no tag name, heading or table layout is written here.
@@ -58,6 +60,21 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
       const next = removeEmptyLoopTables(cut, flat, values);
       if (next !== xml) zip.file('word/document.xml', next);
     }
+    // "Your Investment" with the columns the rep chose (meta.investmentColumns, investmentColumnsService.js); none = the template's table
+    const invTag = flat.find(t => t.name === 'investment' && t.type === 'loop');
+    if (invTag && main) {
+      const cols = invCols.normalize(meta.investmentColumns, (invTag.children || []).filter(c => c.type !== 'loop').map(c => c.name));
+      const x0 = zip.file('word/document.xml').asText();
+      const x1 = invCols.reshape(x0, 'investment', cols, key => key);
+      if (x1 !== x0) zip.file('word/document.xml', x1);
+    }
+    // tables the rep added under Your Investment (meta.extraTables, extraTablesService.js): marker now, the tables after filling
+    const extras = extraTables.normalize(meta.extraTables);
+    let extraWidth = 0;
+    if (invTag && extras.length && main) {
+      const m = extraTables.mark(zip.file('word/document.xml').asText(), 'investment', extras);
+      if (m.total) { zip.file('word/document.xml', m.xml); extraWidth = m.total; }
+    }
     // {%client_logo} text tags become logo pictures before docxtemplater reads the template (a template without one is fine)
     const logoCtx = await prepareClientLogo(zip, clean(meta.leadLogo), meta.leadLogoSize, label);
     const data = dataFor(flat, values);
@@ -71,6 +88,7 @@ async function fill(file, tags, fields, { products = [], label = '' } = {}) {
     }
     const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => '', errorLogging: false });
     doc.render(data);
+    if (extraWidth) { const z = doc.getZip(); z.file('word/document.xml', extraTables.fill(z.file('word/document.xml').asText(), extras, extraWidth)); }
     await applyClientLogo(doc.getZip(), logoCtx);
     alignBarSectionText(doc.getZip()); // the text of each heading-bar section lines up with its bar (barSectionIndentService.js)
     // one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers

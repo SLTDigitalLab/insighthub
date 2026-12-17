@@ -95,6 +95,8 @@ function cleanValue(tag, raw, path, drift, strict = false) {
     if (drift) Object.keys(row).forEach(k => { if (k !== GROUP_FLAG && !names.has(k)) drift.add(`${path}\u0000${k}`); });
     const out = {};
     (tag.children || []).forEach(c => { out[c.name] = cleanValue(c, row[c.name], `${path}.${c.name}`, drift, strict); });
+    // the Product + Solution investment table keeps the columns the rep added (investmentColumnsService.js)
+    if (tag.name === PRODUCT_INVESTMENT_TAG) Object.keys(row).filter(k => /^extra[1-4]$/.test(k)).forEach(k => { out[k] = asText(row[k]); });
     if (row[GROUP_FLAG] === true) out[GROUP_FLAG] = true;
     return out;
   }).filter(row => {

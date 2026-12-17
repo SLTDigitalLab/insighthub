@@ -255,20 +255,35 @@ async function extract({ uploadId, sheetName, user }) {
   return { proposal: docs.normalize(proposal), schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
 }
 
+// A revised quotation Excel for an existing proposal: opts = { uploadId (from the upload route), sheetName }. null when none was sent.
+// Its bytes and sheet are used for the regeneration; the stored Excel is replaced only once the new version is saved (adoptRevisedSource).
+function revisedSource(opts) {
+  if (!opts || !opts.uploadId) return null;
+  const { id, meta, buffer } = loadPending(opts.uploadId);
+  const sheetName = clean(opts.sheetName);
+  if (!meta.sheets.some(s => s.name === sheetName)) throw fail(400, 'Please choose one of the sheets of the uploaded workbook.');
+  return { id, buffer, sheetName, filename: meta.filename };
+}
+function adoptRevisedSource(proposal, rev) {
+  docs.replaceSource(docs.keyOf(proposal), rev.buffer, proposal.currentVersion);
+  removePending(rev.id);
+}
+
 // Runs the agent again on the stored Excel and sheet of an existing solution proposal (same reference number) and replaces its
 // values. The customer name the user may have typed is kept. The caller has already asked the user to confirm.
-async function regenerate(id, user) {
+async function regenerate(id, user, opts = {}) {
   const { proposal } = getSolution(id);
   docs.assertEditable(proposal); // Confirmed / Completed: view-only, checked before the agent runs
+  const rev = revisedSource(opts); // a revised Excel uploaded for this proposal, else the stored one is used
   // the proposal's own reference when it is a real one; a junk value saved earlier ("PR:") counts as none
   const ownRef = refService.sanitizeSolutionRef(proposal.refNo) || (refService.isValid(proposal.refNo) ? proposal.refNo : '');
   const abs = docs.sourcePath(docs.keyOf(proposal));
-  if (!abs) throw fail(404, 'The original Excel file of this proposal was not found, so it cannot be regenerated.');
-  const sheetName = proposal.solution && proposal.solution.sheetName;
+  if (!rev && !abs) throw fail(404, 'The original Excel file of this proposal was not found, so it cannot be regenerated.');
+  const sheetName = rev ? rev.sheetName : (proposal.solution && proposal.solution.sheetName);
   if (!sheetName) throw fail(409, 'This proposal does not remember which sheet it was made from.');
   const template = (proposal.templateId && store.get(proposal.templateId)) || activeTemplate();
 
-  const buffer = fs.readFileSync(abs);
+  const buffer = rev ? rev.buffer : fs.readFileSync(abs);
   const refRequest = ownRef ? null : refRequestFor(resolveRep(user).account);
   const { schema, grid, result } = ownRef
     ? await generate({ buffer, sheetName, user, refNo: ownRef, template })
@@ -283,9 +298,10 @@ async function regenerate(id, user) {
     companyName: clean(p.companyName) || result.meta.customerName,
     templateId: template.id,
     templateVersion: template.version,
-    solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: result.values, notes: grid.notes, regeneratedAt: new Date().toISOString() },
+    solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: result.values, notes: grid.notes, regeneratedAt: new Date().toISOString(), ...(rev ? { sheetName: rev.sheetName, sourceName: rev.filename, revisedExcelAt: new Date().toISOString() } : {}) },
   }), { reason: 'revision', userEmail: (user && user.email) || '', force: true }); // a regeneration is always a new version
   const updated = revised && revised.proposal;
+  if (rev && updated) adoptRevisedSource(proposal, rev);
   return { proposal: updated, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing };
 }
 
@@ -316,4 +332,4 @@ async function saveFields(id, { fields, companyName, logo, diagram }, userEmail 
   return revised && revised.proposal;
 }
 
-module.exports = { loadPending, removePending, askAgent, askAgentWithRetry, createUpload, extract, regenerate, getSolution, saveFields, runAgent, activeTemplate, AGENT_URL, AGENT_RUNS };
+module.exports = { revisedSource, adoptRevisedSource, loadPending, removePending, askAgent, askAgentWithRetry, createUpload, extract, regenerate, getSolution, saveFields, runAgent, activeTemplate, AGENT_URL, AGENT_RUNS };

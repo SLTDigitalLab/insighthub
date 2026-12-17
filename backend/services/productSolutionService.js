@@ -125,6 +125,10 @@ async function productSections({ schema, products, productIds, customer, rep, va
 // quotation Excel never fills it (the Excel's items are the Solution BOQ). previous = the rows a saved proposal already has: on Regenerate a
 // product keeps the row (and prices) the rep typed. Returns null when the template has no such table.
 const INVESTMENT = schemaSvc.PRODUCT_INVESTMENT_TAG;
+const invColsSvc = require('./investmentColumnsService');
+const extraTablesSvc = require('./extraTablesService');
+// the standard columns (tag names) of the template's Your Investment table
+const investmentKeys = schema => { const t = schema.find(x => x.name === INVESTMENT && x.type === 'loop'); return t ? (t.children || []).filter(c => c.type !== 'loop').map(c => c.name) : []; };
 const sameName = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
 function productInvestment(schema, products, previous) {
   const tag = schema.find(t => t.name === INVESTMENT && t.type === 'loop');
@@ -208,6 +212,8 @@ function finish(schema, result, ref, previousMeta = {}) {
   if (previousMeta.leadLogo) meta.leadLogo = previousMeta.leadLogo;
   if (previousMeta.leadLogoSize) meta.leadLogoSize = previousMeta.leadLogoSize;
   if (isObj(previousMeta.diagramOverrides)) meta.diagramOverrides = previousMeta.diagramOverrides; // Regenerate keeps the diagrams the rep changed
+  if (Array.isArray(previousMeta.investmentColumns)) meta.investmentColumns = previousMeta.investmentColumns; // ... and the Your Investment columns
+  if (Array.isArray(previousMeta.extraTables)) meta.extraTables = previousMeta.extraTables; // ... and the extra tables
   return { ...values, [META_KEY]: meta };
 }
 
@@ -276,19 +282,20 @@ const ownRefOf = proposal => refService.sanitizeProductSolutionRef(proposal.refN
 
 // Runs the workflow again on the stored Excel, sheet and products of an existing proposal. The reference number, the status and
 // the customer name the user may have typed are kept; the result is a new version.
-async function regenerate(id, user) {
+async function regenerate(id, user, opts = {}) {
   const { proposal } = getProposal(id);
   docs.assertEditable(proposal); // Confirmed / Completed: view-only, checked before the workflow runs
+  const rev = solution.revisedSource(opts); // a revised Excel uploaded for this proposal, else the stored one is used
   const abs = docs.sourcePath(docs.keyOf(proposal));
-  if (!abs) throw fail(404, 'The original Excel file of this proposal was not found, so it cannot be regenerated.');
-  const sheetName = proposal.solution && proposal.solution.sheetName;
+  if (!rev && !abs) throw fail(404, 'The original Excel file of this proposal was not found, so it cannot be regenerated.');
+  const sheetName = rev ? rev.sheetName : (proposal.solution && proposal.solution.sheetName);
   if (!sheetName) throw fail(409, 'This proposal does not remember which sheet it was made from.');
   const template = (proposal.templateId && store.get(proposal.templateId)) || activeTemplate();
   const productIds = (proposal.products || []).map(p => (typeof p === 'object' ? p.id : p)).filter(Boolean);
   const ownRef = ownRefOf(proposal);
 
   // the workflow is told the saved reference, so it only echoes it (an empty / short one stays as it is)
-  const { schema, grid, result } = await generate({ buffer: fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName, previousInvestment: proposal.fields && proposal.fields[INVESTMENT] });
+  const { schema, grid, result } = await generate({ buffer: rev ? rev.buffer : fs.readFileSync(abs), sheetName, user, productIds, refNo: ownRef || 'SLTM-', template, customer: proposal.companyName, previousInvestment: proposal.fields && proposal.fields[INVESTMENT] });
   const previousMeta = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : {};
   const fields = finish(schema, result, ownRef, previousMeta);
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
@@ -297,8 +304,9 @@ async function regenerate(id, user) {
     companyName: clean(p.companyName) || customerOf(result),
     templateId: template.id,
     templateVersion: template.version,
-    solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: fields, notes: grid.notes, regeneratedAt: new Date().toISOString() },
+    solution: { ...p.solution, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, generatedFields: fields, notes: grid.notes, regeneratedAt: new Date().toISOString(), ...(rev ? { sheetName: rev.sheetName, sourceName: rev.filename, revisedExcelAt: new Date().toISOString() } : {}) },
   }), { reason: 'revision', userEmail: (user && user.email) || '', force: true });
+  if (rev && revised && revised.proposal) solution.adoptRevisedSource(proposal, rev);
   return { proposal: revised && revised.proposal, schema, warnings: result.warnings, missing: result.missing, userMissing: result.userMissing, diagramPlace: revised && revised.proposal ? diagramPlaceOf(revised.proposal, schema) : null };
 }
 
@@ -306,11 +314,11 @@ async function regenerate(id, user) {
 // keeps the proposal's own reference. A new version is created only when the content really changed (proposalStorage.reviseProposal).
 // logo: undefined = unchanged, '' = removed, a PNG / JPG data URL = the new customer logo (proposalLogoService.js)
 // diagrams: undefined = unchanged, else the whole map product id -> the rep's own diagram ({} = all back to the defaults; diagramService.withOverrides)
-async function saveFields(id, { fields, companyName, logo, diagrams }, userEmail = '') {
+async function saveFields(id, { fields, companyName, logo, diagrams, investmentColumns, extraTables }, userEmail = '') {
   const { proposal, schema } = getProposal(id);
   const stored = isObj(proposal.fields && proposal.fields[META_KEY]) ? proposal.fields[META_KEY] : null;
   const values = schemaSvc.applyReference(schema, schemaSvc.sanitize(schema, fields), ownRefOf(proposal), false, true);
-  const meta = await diagramSvc.withOverrides(logoSvc.withLogo(stored, logo), diagrams, productIdsOf(proposal));
+  const meta = extraTablesSvc.withTables(invColsSvc.withColumns(await diagramSvc.withOverrides(logoSvc.withLogo(stored, logo), diagrams, productIdsOf(proposal)), investmentColumns, investmentKeys(schema)), extraTables);
   if (logoSvc.hasKeys(meta)) values[META_KEY] = meta;
   const revised = proposalStorage.reviseProposal(docs.keyOf(proposal), p => ({
     ...p,

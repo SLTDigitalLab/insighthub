@@ -61,6 +61,8 @@ function composeBlocks(binding, fields) {
 // Plain-text version for a tag that is not raw XML (titles and paragraphs on separate lines)
 const blocksToText = blocks => blocks.map(b => b.title || b.text || '').filter(Boolean).join('\n');
 
+const invCols = require('./investmentColumnsService');
+const extraTables = require('./extraTablesService');
 const DOTTED_LINE = '…'.repeat(25); // the dotted line of the template's acknowledgement page
 
 async function buildData(entry, fields, zip, products, formats = {}, diagrams = {}) {
@@ -88,7 +90,7 @@ async function buildData(entry, fields, zip, products, formats = {}, diagrams = 
         if (def && def.computed === 'diagram') return [c.name, diagramParagraph(zip, withImage(PRODUCT_BY_ID[row.id]), formats.diagram)];
         const raw = col ? row[col] : '';
         return [c.name, cell(c.type, def && def.format === 'money' ? money(raw) : raw)];
-      })));
+      }).concat(binding.field === 'investment' ? Object.entries(invCols.extrasOf(row, invCols.normalize(fields.investmentColumns, Object.values(binding.columns || {})))) : [])));
     } else if (binding.kind === 'diagrams') {
       data[tag.name] = diagramsXml(zip, products.map(withImage));
     } else if (binding.kind === 'compose' && binding.how === 'terms') {
@@ -133,6 +135,24 @@ async function fillTemplate(file, entry, rawFields) {
     removed.forEach(section => tagsOf(section).forEach(name => { xml = removeSectionByTag(xml, name); }));
     zip.file('word/document.xml', xml);
   }
+  // "Your Investment" with the columns the rep chose (investmentColumnsService.js); a proposal without a list keeps the template's table
+  const invLoop = Object.entries(entry.bindings || {}).find(([, b]) => b && b.kind === 'loop' && b.field === 'investment');
+  if (invLoop && zip.file('word/document.xml')) {
+    const [loopName, binding] = invLoop;
+    const std = Object.values(binding.columns || {});
+    const cols = invCols.normalize(fields.investmentColumns, std);
+    const tagOf = key => (invCols.EXTRA_KEY.test(key) ? key : Object.keys(binding.columns || {}).find(t => binding.columns[t] === key));
+    const xml = zip.file('word/document.xml').asText();
+    const next = invCols.reshape(xml, loopName, cols, tagOf);
+    if (next !== xml) zip.file('word/document.xml', next);
+  }
+  // tables the rep added under Your Investment (extraTablesService.js): a marker after the investment table now, the tables after filling
+  const extras = extraTables.normalize(fields.extraTables);
+  let extraWidth = 0;
+  if (invLoop && extras.length && zip.file('word/document.xml')) {
+    const m = extraTables.mark(zip.file('word/document.xml').asText(), invLoop[0], extras);
+    if (m.total) { zip.file('word/document.xml', m.xml); extraWidth = m.total; }
+  }
   let formats = entry.formats;
   if (!formats) {
     formats = entry.id && formatCache.has(entry.id) ? formatCache.get(entry.id) : captureFormats(file);
@@ -144,6 +164,7 @@ async function fillTemplate(file, entry, rawFields) {
   try {
     const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => '', errorLogging: false });
     doc.render(data);
+    if (extraWidth) { const z = doc.getZip(); z.file('word/document.xml', extraTables.fill(z.file('word/document.xml').asText(), extras, extraWidth)); }
     // client logo: the template's {%client_logo} pictures (replaced after filling, so every output comes from this one document)
     await applyClientLogo(doc.getZip(), logoCtx);
     // one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers

@@ -1,3 +1,4 @@
+import ExtraTablesEditor from '../components/ExtraTablesEditor.jsx';
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -63,6 +64,12 @@ const diagramOf = (f) => (f && f.__meta && f.__meta.solutionDiagram) || '';
 const diagramChange = (f, p) => (diagramOf(f) !== diagramOf(p && p.fields) ? diagramOf(f) : undefined);
 // Product + Solution proposal: the products' network diagrams the rep changed (fields.__meta.diagramOverrides), sent as `diagrams` (the whole map)
 const overridesOf = (f) => (f && f.__meta && f.__meta.diagramOverrides) || {};
+// Product + Solution: the columns of the Your Investment table (fields.__meta.investmentColumns, null = the template's), sent as `investmentColumns`
+const invColsOf = (f) => (f && f.__meta && Array.isArray(f.__meta.investmentColumns) ? f.__meta.investmentColumns : null);
+const invColsChange = (f, p) => (JSON.stringify(invColsOf(f)) !== JSON.stringify(invColsOf(p && p.fields)) ? (invColsOf(f) || []) : undefined);
+// Product + Solution: the extra tables under Your Investment (fields.__meta.extraTables), sent as `extraTables`
+const extraTablesOf = (f) => (f && f.__meta && Array.isArray(f.__meta.extraTables) ? f.__meta.extraTables : []);
+const extraTablesChange = (f, p) => (JSON.stringify(extraTablesOf(f)) !== JSON.stringify(extraTablesOf(p && p.fields)) ? extraTablesOf(f) : undefined);
 const overridesChange = (f, p) => (JSON.stringify(overridesOf(f)) !== JSON.stringify(overridesOf(p && p.fields)) ? overridesOf(f) : undefined);
 // a text tag that holds a sentence or more gets a text box, not a one-line input
 const LONG_TEXT_NAME = /scope|summary|description|remarks?|notes?/i;
@@ -148,10 +155,10 @@ function FormSection({ title, warnings = 0, open, onToggle, children }) {
 // ---- Dynamic form -----------------------------------------------------------------------------------------------------------
 // prefix + tag name = the path string the server uses for price warnings, e.g. rows[2].price
 // above: something that belongs to this tag's section (the customer logo), drawn at the top of it
-function TagField({ tag, value, path, prefix, onChange, warn, placeholder, above = null }) {
+function TagField({ tag, value, path, prefix, onChange, warn, placeholder, above = null, invCols = null }) {
   const key = `${prefix}${tag.name}`;
   if (tag.type === 'loop') {
-    return <LoopTable tag={tag} rows={Array.isArray(value) ? value : []} path={path} prefix={prefix} onChange={onChange} warn={warn} />;
+    return <LoopTable tag={tag} rows={Array.isArray(value) ? value : []} path={path} prefix={prefix} onChange={onChange} warn={warn} invCols={invCols} />;
   }
   if (tag.editor === 'structured') {
     // the "about" / "requirements" blocks: an introduction + items the user can add, remove and move; plain text, never XML
@@ -176,8 +183,12 @@ function CellInput({ value, onChange, ...rest }) {
   return <input type="text" {...rest} value={focus ? value : formatMoney(value)} onChange={onChange} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} />;
 }
 
-function LoopTable({ tag, rows, path, prefix, onChange, warn }) {
-  const cols = (tag.children || []).filter(c => c.type !== 'loop');
+function LoopTable({ tag, rows, path, prefix, onChange, warn, invCols = null }) {
+  const stdCols = (tag.children || []).filter(c => c.type !== 'loop');
+  // the Your Investment table: the columns the rep chose (investmentColumnsService.js); no list = the template's own columns
+  const chosen = invCols ? (invCols.list || stdCols.map(c => ({ key: c.name, label: '' }))) : null;
+  const cols = chosen ? chosen.map(c => { const s = stdCols.find(x => x.name === c.key); return s ? { ...s, header: c.label || label(s.name) } : { name: c.key, type: 'text', header: c.label || 'New column' }; }) : stdCols;
+  const setChosen = next => invCols.set(next);
   const nested = (tag.children || []).filter(c => c.type === 'loop');
   const setRows = (next) => onChange(path, next, null);
   return (
@@ -185,12 +196,30 @@ function LoopTable({ tag, rows, path, prefix, onChange, warn }) {
       <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>{label(tag.name)}</div>
       {LABEL_SETTINGS.hints[tag.name] && <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: -2, marginBottom: 6 }}>{LABEL_SETTINGS.hints[tag.name]}</div>}
       {warn[`${prefix}${tag.name}`] && <div style={{ fontSize: '0.78rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6, padding: '5px 9px', marginBottom: 6 }}>{warn[`${prefix}${tag.name}`]}</div>}
+      {chosen && (
+        <div style={{ border: BORDER, borderRadius: 8, padding: 8, marginBottom: 8, background: '#f8fafc' }}>
+          <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#475569', marginBottom: 6 }}>Table columns (rename, remove or add)</div>
+          {chosen.map((c, k) => {
+            const s = stdCols.find(x => x.name === c.key);
+            return (
+              <div key={c.key} style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
+                <input type="text" style={{ ...input, flex: 1 }} placeholder={s ? label(s.name) : 'Column name'} value={c.label} onChange={e => setChosen(chosen.map((x, n) => (n === k ? { ...x, label: e.target.value } : x)))} />
+                <button type="button" title="Remove this column from the table" disabled={chosen.length <= 1} onClick={() => setChosen(chosen.filter((_, n) => n !== k))} style={{ ...ghostBtn, padding: '5px 8px', color: '#ef4444', borderColor: '#fecaca', background: '#fef2f2' }}><Trash2 size={14} /></button>
+              </div>
+            );
+          })}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button type="button" style={ghostBtn} disabled={chosen.filter(c => /^extra/.test(c.key)).length >= 4} onClick={() => { const used = new Set(chosen.map(c => c.key)); const key = ['extra1', 'extra2', 'extra3', 'extra4'].find(k => !used.has(k)); if (key) setChosen([...chosen, { key, label: '' }]); }}><Plus size={14} /> Add column</button>
+            {invCols.list && <button type="button" style={ghostBtn} onClick={() => invCols.set(null)}>Reset to the template's columns</button>}
+          </div>
+        </div>
+      )}
       <div style={{ overflowX: 'auto', border: BORDER, borderRadius: 8 }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.84rem' }}>
           <thead>
             <tr style={{ background: '#f8fafc' }}>
               <th style={{ padding: '8px 6px', textAlign: 'left', fontSize: '0.72rem', color: '#64748b', whiteSpace: 'nowrap' }}>Group row</th>
-              {cols.map(c => <th key={c.name} style={{ padding: '8px 6px', textAlign: 'left', fontSize: '0.72rem', color: '#64748b', textTransform: 'uppercase' }}>{label(c.name)}</th>)}
+              {cols.map(c => <th key={c.name} style={{ padding: '8px 6px', textAlign: 'left', fontSize: '0.72rem', color: '#64748b', textTransform: 'uppercase' }}>{c.header || label(c.name)}</th>)}
               <th />
             </tr>
           </thead>
@@ -265,6 +294,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState(null);
   const [confirmRegen, setConfirmRegen] = useState(false);
+  const [revised, setRevised] = useState(null);      // a revised quotation Excel picked for this proposal: { uploadId, filename, sheets, sheet }
   const [closedSections, setClosedSections] = useState({}); // section index -> true when collapsed (all open at first)
   const [logoPlace, setLogoPlace] = useState(true);  // the template has a {%client_logo} place
   const [logoField, setLogoField] = useState('');    // the tag whose section the logo place is in (the upload is shown in that section); '' = stands alone
@@ -360,7 +390,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
 
   const save = async () => {
     const pictures = flow.templateType === 'productSolution' ? overridesChange(fields, proposal) : diagramChange(fields, proposal);
-    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal), pictures);
+    const d = await flow.api.save(proposal.id, plainFields(fields), companyName, userEmail, logoChange(fields, proposal), pictures, invColsChange(fields, proposal), extraTablesChange(fields, proposal));
     setProposal(d.proposal); setDirty(false);
     // the pictures as the server stored them (an SVG / WebP diagram is kept as PNG), so they are not sent again with the next save
     if (d.proposal && d.proposal.fields) setFields(prev => ({ ...prev, __meta: d.proposal.fields.__meta }));
@@ -401,6 +431,28 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
     } catch (err) { setNotice({ ok: false, text: await errorText(err) }); } finally { setBusy(false); }
   };
 
+  // Revised Excel: a new quotation file for this proposal (when it is revised). It is uploaded, the user picks the sheet, and the AI agent
+  // runs on it; the proposal keeps its reference number and becomes a new version. The old Excel stays in the history.
+  const onRevisedFile = async (file) => {
+    if (!file) return;
+    if (!/\.xlsx$/i.test(file.name)) return setNotice({ ok: false, text: 'Only Excel (.xlsx) files are supported.' });
+    if (file.size > 10 * 1024 * 1024) return setNotice({ ok: false, text: 'The Excel file is larger than 10 MB.' });
+    setBusy(true); setNotice(null);
+    try {
+      const d = await flow.api.upload(file, userEmail);
+      setRevised({ ...d, sheet: d.sheets.length === 1 ? d.sheets[0].name : '' });
+    } catch (err) { setNotice({ ok: false, text: await errorText(err) }); } finally { setBusy(false); }
+  };
+  const doRevisedRegenerate = async () => {
+    const pick = revised; setRevised(null); setBusy(true); setNotice({ ok: true, text: 'Running the AI agent on the revised Excel...' });
+    try {
+      const d = await flow.api.regenerate(proposal.id, { name: userName, email: userEmail }, userEmail, { uploadId: pick.uploadId, sheetName: pick.sheet });
+      if (d.diagramPlace !== undefined) setDiagramPlace(d.diagramPlace);
+      showEdit(d.proposal, d.schema, d.missing, d.warnings, d.userMissing);
+      setNotice({ ok: true, text: `Updated from the revised Excel (${pick.filename}). It is a new version; the reference number is the same.` });
+    } catch (err) { setNotice({ ok: false, text: await errorText(err) }); } finally { setBusy(false); }
+  };
+
   const doSource = async () => {
     try { saveBlob(await flow.api.source(proposal.id, userEmail), [flow.fileRef(proposal.refNo), ((proposal.solution && proposal.solution.sourceName) || 'source.xlsx').replace(/[\\/:*?"<>|]+/g, '_')].filter(Boolean).join('_')); }
     catch (err) { setNotice({ ok: false, text: await errorText(err) }); }
@@ -410,7 +462,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const startOver = () => (onStartOver ? onStartOver() : backToUpload()); // the Product + Solution page starts again at its product step
 
   // ---- views ----
-  const header = <ProposalHubHeader activeTab="generator" type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} showGenerate showTemplate={isAdmin} showAnalytics={isAdmin} />;
+  const header = <ProposalHubHeader activeTab="generator" type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} showGenerate showTemplate={isAdmin} showAnalytics />;
 
   const errorBox = error && (
     <div style={{ marginBottom: 16, padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b', fontSize: '0.87rem', display: 'flex', gap: 8 }}>
@@ -561,8 +613,14 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                 onToggle={() => setClosedSections(c => ({ ...c, [i]: !c[i] }))}>
                 <fieldset disabled={viewOnly} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
                   {sec.tags.map(tag => (
+                    <React.Fragment key={tag.name}>
                     <TagField key={tag.name} tag={tag} value={fields[tag.name]} path={[tag.name]} prefix="" onChange={onChange} warn={warn} placeholder={placeholders[tag.name]}
+                      invCols={flow.templateType === 'productSolution' && tag.name === 'investment' ? { list: invColsOf(fields), set: next => { setFields(prev => { const m = { ...(prev.__meta || {}) }; if (next) m.investmentColumns = next; else delete m.investmentColumns; return { ...prev, __meta: m }; }); setDirty(true); } } : null}
                       above={logoInSection && tag.name === logoField && decode(tag.section || '').trim() === sec.key ? logoNode(true) : null} />
+                    {flow.templateType === 'productSolution' && tag.name === 'investment' && (
+                      <ExtraTablesEditor tables={extraTablesOf(fields)} onChange={next => { setFields(prev => { const m = { ...(prev.__meta || {}) }; if (next.length) m.extraTables = next; else delete m.extraTables; return { ...prev, __meta: m }; }); setDirty(true); }} />
+                    )}
+                    </React.Fragment>
                   ))}
                   {diagramKey !== null && sec.key === diagramKey && sections.findIndex(s => s.key === diagramKey) === i && diagramNode}
                 </fieldset>
@@ -583,11 +641,36 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
             onConfirm={doRegenerate}
             onCancel={() => setConfirmRegen(false)}
           />
+          {revised && (
+            <div role="dialog" aria-modal="true" aria-label="Revised Excel" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 16 }}>
+              <div style={{ ...card, padding: 20, width: 'min(480px, 100%)' }}>
+                <h3 style={{ margin: '0 0 6px', fontSize: '1.05rem', color: '#0B2A6F' }}>Use the revised Excel?</h3>
+                <p style={{ margin: '0 0 12px', fontSize: '0.84rem', color: '#475569' }}>
+                  <strong>{revised.filename}</strong> replaces the quotation this proposal was made from. The AI agent runs on it and replaces the text of every section (including any edits you made by hand) as a new version. The reference number, the status, the uploaded documents and the customer logo stay, and the earlier version and its Excel stay in the history.
+                </p>
+                {revised.sheets.length > 1 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+                    <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#334155' }}>Choose the quotation sheet</div>
+                    {revised.sheets.map(s => (
+                      <label key={s.name} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', border: revised.sheet === s.name ? '1.5px solid #0284c7' : BORDER, borderRadius: 8, background: revised.sheet === s.name ? '#f0f9ff' : '#fff', cursor: 'pointer' }}>
+                        <input type="radio" name="revised-sheet" checked={revised.sheet === s.name} onChange={() => setRevised(r => ({ ...r, sheet: s.name }))} />
+                        <FileSpreadsheet size={15} color="#16a34a" /> {s.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" onClick={() => setRevised(null)} style={ghostBtn}>Cancel</button>
+                  <button type="button" onClick={doRevisedRegenerate} disabled={!revised.sheet} style={primaryBtn(!revised.sheet)}>Yes, use this Excel</button>
+                </div>
+              </div>
+            </div>
+          )}
           <div className={mobileTab === 'editor' ? 'mobile-hidden-pane' : ''}>
             <SolutionPdfPreview
               fields={fields}
               trigger={previewTrigger}
-              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal), diagram: diagramChange(fields, proposal), diagrams: overridesChange(fields, proposal) }, userEmail)}
+              fetchPdf={() => flow.api.exportFile({ fields: plainFields(fields), templateId: proposal.templateId, companyName, format: 'pdf', id: proposal.id, logo: logoChange(fields, proposal), diagram: diagramChange(fields, proposal), diagrams: overridesChange(fields, proposal), investmentColumns: invColsChange(fields, proposal), extraTables: extraTablesChange(fields, proposal) }, userEmail)}
               actions={(
                 <>
                   {!viewOnly && <button onClick={doSave} disabled={busy || !dirty} style={{ ...actionBtn, opacity: busy || !dirty ? 0.6 : 1 }}><Save size={14} /> Save</button>}
@@ -596,6 +679,13 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
                     style={{ ...actionBtn, background: '#f0fdf4', color: '#166534', borderColor: '#bbf7d0', ...(wordBlockedFor(proposal.status) ? { opacity: 0.45, cursor: 'not-allowed' } : {}) }}><Download size={14} /> Word</button>
                   <button onClick={() => doExport('pdf')} disabled={busy} style={{ ...actionBtn, background: '#fef3c7', color: '#92400e', borderColor: '#fde68a' }}><Download size={14} /> PDF</button>
                   <button onClick={doSource} style={actionBtn}><FileSpreadsheet size={14} /> Original Excel</button>
+                  {!viewOnly && (
+                    <label title="Upload a revised quotation Excel: the proposal is rebuilt from it as a new version, with the same reference number" style={{ ...actionBtn, opacity: busy ? 0.6 : 1, cursor: busy ? 'not-allowed' : 'pointer', margin: 0 }}>
+                      <Upload size={14} /> Upload revised Excel
+                      <input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style={{ display: 'none' }} disabled={busy}
+                        onChange={e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; onRevisedFile(f); }} />
+                    </label>
+                  )}
                   {!viewOnly && <button onClick={() => (hasEdits() ? setConfirmRegen(true) : doRegenerate())} disabled={busy} title="Run the AI agent again on the original Excel" style={{ ...actionBtn, opacity: busy ? 0.6 : 1 }}><RotateCcw size={14} /> Regenerate</button>}
                 </>
               )}
