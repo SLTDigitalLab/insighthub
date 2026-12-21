@@ -747,6 +747,7 @@ app.post('/api/all-search-results', async (req, res) => {
   }
 });
 
+const BACKGROUND_JOB_MAX_AGE_MS = 10 * 60 * 1000;
 // Long-running n8n agents
 // n8n Cloud drops webhook requests after 100 seconds and these agents often take longer, so n8n
 // acknowledges at once, posts the report to the callback route, and the browser polls for it.
