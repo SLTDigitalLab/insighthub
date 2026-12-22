@@ -112,19 +112,29 @@ export const fetchFindNewBusinesses = async (promptText) => {
   return response.data;
 };
 
-export const searchTargetLeadProducts = async (query) => {
+export const searchTargetLeadProducts = async (query, documentId) => {
   const response = await axios.post(BACKEND_ENDPOINTS.targetLeadSearch, {
     action: 'search_products',
-    query
+    query,
+    ...(documentId ? { documentId } : {})
   }, { timeout: 780000 });
   return response.data;
 };
 
-export const startTargetLeadSearch = async ({ productId, productName }) => {
+export const identifyUploadedTargetLeadProduct = async (documentId) => {
+  const response = await axios.post(BACKEND_ENDPOINTS.targetLeadSearch, {
+    action: 'identify_uploaded_product',
+    documentId
+  }, { timeout: 240000 });
+  return response.data;
+};
+
+export const startTargetLeadSearch = async ({ productId, productName, documentId }) => {
   const response = await axios.post(BACKEND_ENDPOINTS.targetLeadSearch, {
     action: 'start_lead_search',
     productId,
-    productName
+    productName,
+    ...(documentId ? { documentId } : {})
   }, { timeout: 70000 });
   return response.data;
 };

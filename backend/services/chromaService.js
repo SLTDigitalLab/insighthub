@@ -214,14 +214,15 @@ function cosineSimilarity(vecA, vecB) {
 /**
  * Queries ChromaDB vector store or local vector cosine similarity index
  */
-async function queryVectorStore(queryText, nResults = 5) {
+async function queryVectorStore(queryText, nResults = 5, docId) {
   // 1. Try ChromaDB first
   const coll = await getCollection();
   if (coll) {
     try {
       const results = await coll.query({
         queryTexts: [queryText],
-        nResults: nResults
+        nResults: nResults,
+        ...(docId ? { where: { docId } } : {})
       });
       if (results && results.documents && results.documents[0] && results.documents[0].length > 0) {
         return results;
@@ -232,16 +233,20 @@ async function queryVectorStore(queryText, nResults = 5) {
   }
 
   // 2. Robust Local Vector Cosine Similarity Search Fallback
-  if (localStore.length === 0) {
+  const searchStore = docId
+    ? localStore.filter(item => item.metadata && item.metadata.docId === docId)
+    : localStore;
+
+  if (searchStore.length === 0) {
     return { documents: [[]], metadatas: [[]], distances: [[]] };
   }
 
   const queryEmbeddings = await embeddingFunction.generate([queryText]);
   const queryVec = queryEmbeddings[0];
 
-  const docEmbeddings = await embeddingFunction.generate(localStore.map(item => item.text));
+  const docEmbeddings = await embeddingFunction.generate(searchStore.map(item => item.text));
 
-  const scored = localStore.map((item, index) => ({
+  const scored = searchStore.map((item, index) => ({
     item: item,
     score: cosineSimilarity(queryVec, docEmbeddings[index])
   }));

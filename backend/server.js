@@ -528,12 +528,21 @@ const dispatchTargetLeadSearchJob = (jobId, webhookUrl, requestBody) => {
 
 // Product lookup responds synchronously; lead jobs return immediately and complete from the workflow response.
 app.post('/api/target-lead-search', async (req, res) => {
-  const { action, query, productId, productName } = req.body || {};
-  if (!['search_products', 'start_lead_search'].includes(action)) {
+  const { action, query, productId, productName, documentId } = req.body || {};
+  if (!['search_products', 'identify_uploaded_product', 'start_lead_search'].includes(action)) {
     return res.status(400).json({ success: false, error: 'A valid target lead search action is required.' });
+  }
+  if (documentId !== undefined && (typeof documentId !== 'string' || !documentId.trim())) {
+    return res.status(400).json({ success: false, error: 'A valid uploaded product document ID is required.' });
+  }
+  if (documentId && !storageService.getDocumentById(documentId.trim())) {
+    return res.status(404).json({ success: false, error: 'The uploaded product document was not found. Upload it again before searching.' });
   }
   if (action === 'search_products' && (typeof query !== 'string' || !query.trim())) {
     return res.status(400).json({ success: false, error: 'A product search query is required.' });
+  }
+  if (action === 'identify_uploaded_product' && !documentId) {
+    return res.status(400).json({ success: false, error: 'Upload a product document before identifying it.' });
   }
   if (action === 'start_lead_search' && (
     typeof productId !== 'string' || !productId.trim() ||
@@ -561,14 +570,24 @@ app.post('/api/target-lead-search', async (req, res) => {
   }
 
   try {
-    const webhookUrl = `${N8N_BASE_URL}/target-lead-search1`;
+    const webhookUrl = `${N8N_BASE_URL}/target-lead-search2`;
     console.log(`[Target Lead Search] Forwarding ${action} to n8n`);
     const requestBody = action === 'search_products'
-      ? { action, query: query.trim() }
-      : {
+      ? {
+        action,
+        query: query.trim(),
+        ...(documentId ? { documentId: documentId.trim() } : {})
+      }
+      : action === 'identify_uploaded_product'
+        ? {
+          action,
+          documentId: documentId.trim()
+        }
+        : {
         action,
         productId: productId.trim(),
         productName: productName.trim(),
+        ...(documentId ? { documentId: documentId.trim() } : {}),
         jobId,
         callbackToken,
         callbackUrl: new URL('/api/target-lead-search/callback', APP_BASE_URL).toString()
@@ -586,7 +605,7 @@ app.post('/api/target-lead-search', async (req, res) => {
 
     const response = await axios.post(webhookUrl, requestBody, {
       headers: { 'Content-Type': 'application/json' },
-      timeout: 120000
+      timeout: action === 'identify_uploaded_product' ? 180000 : 120000
     });
 
     const webhookData = Array.isArray(response.data) && response.data.length === 1
@@ -617,6 +636,19 @@ app.post('/api/target-lead-search', async (req, res) => {
       });
     }
 
+    if (action === 'identify_uploaded_product') {
+      if (typeof webhookData.productName !== 'string' || !webhookData.productName.trim() ||
+        typeof webhookData.productId !== 'string' || !webhookData.productId.trim()) {
+        throw new Error('Target Lead Search could not identify a product name from the uploaded document.');
+      }
+      return res.json({
+        success: true,
+        action: 'uploaded_product_identified',
+        productId: webhookData.productId.trim(),
+        productName: webhookData.productName.trim()
+      });
+    }
+
     return res.status(502).json({ success: false, error: 'Unexpected target lead search action.' });
   } catch (err) {
     console.error(`[Target Lead Search Proxy Error] ${err.message}`);
@@ -628,46 +660,84 @@ app.post('/api/target-lead-search', async (req, res) => {
   }
 });
 
+
+
 // Endpoint for n8n to sync and index documents to local ChromaDB store
 app.post('/api/vector/search', async (req, res) => {
   try {
-    const { query, nResults = 5 } = req.body;
+    const { query, nResults = 5, docId } = req.body;
+
     if (!query) {
-      return res.status(400).json({ success: false, error: 'Query parameter is required.' });
+      return res.status(400).json({
+        success: false,
+        error: 'Query parameter is required.'
+      });
     }
 
-    console.log(`[Vector Search] Searching local ChromaDB for: "${query}" (top ${nResults} chunks)`);
+    console.log(
+      `[Vector Search] Searching ChromaDB: "${query}" | ` +
+      `Top: ${nResults} | Document: ${docId || 'ALL DOCUMENTS'}`
+    );
 
     let rawResults = null;
     let chunks = [];
+
     try {
-      rawResults = await chromaService.queryVectorStore(query, nResults);
-      if (rawResults && rawResults.documents && rawResults.documents[0]) {
+      // Pass docId to activate document-specific filtering
+      rawResults = await chromaService.queryVectorStore(
+        query,
+        nResults,
+        docId || undefined
+      );
+
+      if (rawResults?.documents?.[0]) {
         rawResults.documents[0].forEach((docText, index) => {
-          const metadata = (rawResults.metadatas && rawResults.metadatas[0]) ? rawResults.metadatas[0][index] : {};
+          const metadata = rawResults.metadatas?.[0]?.[index] || {};
+
           chunks.push({
             text: docText,
             fileName: metadata.fileName || 'Knowledge Base Document',
             category: metadata.category || 'General',
-            product: metadata.product || 'SLT-Mobitel Solution'
+            product: metadata.product || 'SLT-Mobitel Solution',
+            docId: metadata.docId || null
           });
         });
       }
+
     } catch (chromaErr) {
-      console.warn(`[Vector Search Warning] ChromaDB unavailable: ${chromaErr.message}`);
+      console.error(
+        `[Vector Search Error] ${chromaErr.message}`
+      );
+
+      return res.status(500).json({
+        success: false,
+        error: chromaErr.message
+      });
     }
 
-    res.json({
+    return res.json({
       success: true,
-      query: query,
+      query,
+      docId: docId || null,
+      searchMode: docId
+        ? 'document_specific'
+        : 'global_knowledge_base',
       resultsCount: chunks.length,
-      chunks: chunks,
+      chunks,
       results: rawResults
     });
+
   } catch (err) {
-    res.status(500).json({ success: false, error: err.message });
+    console.error('[Vector Search Error]', err.message);
+
+    return res.status(500).json({
+      success: false,
+      error: err.message
+    });
   }
 });
+
+
 
 // ============================================================
 // PURE n8n CLOUD ENDPOINTS (STRICT LIVE n8n SCRAPE DATA ONLY)

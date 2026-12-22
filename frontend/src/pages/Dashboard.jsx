@@ -16,6 +16,7 @@ import {
   fetchLeadDiscovery,
   fetchFindNewBusinesses,
   searchTargetLeadProducts,
+  identifyUploadedTargetLeadProduct,
   startTargetLeadSearch,
   fetchTargetLeadSearchStatus,
   fetchCustomerResearch,
@@ -93,7 +94,7 @@ const agents = [
     name: 'Target lead search',
     icon: Target,
     desc: 'Select a product from the knowledge base or upload its product knowledge, then discover and qualify potential customers.',
-    placeholder: 'Search for a specific SLT-Mobitel product',
+    placeholder: 'e.g. "VPN", "Internet", "Cloud"',
     color: '#0f766e'
   }
 ];
@@ -393,6 +394,7 @@ const Dashboard = () => {
   const [loadingMore, setLoadingMore] = useState(false);
   const [targetLeadProducts, setTargetLeadProducts] = useState([]);
   const [selectedTargetLeadProduct, setSelectedTargetLeadProduct] = useState(null);
+  const [targetProductDocumentId, setTargetProductDocumentId] = useState(null);
   const [targetProductUploading, setTargetProductUploading] = useState(false);
   const [targetProductUploadProgress, setTargetProductUploadProgress] = useState(0);
 
@@ -534,6 +536,7 @@ const Dashboard = () => {
   useEffect(() => {
     if (location.state?.reRunPrompt) {
       setPrompt(location.state.reRunPrompt);
+      setTargetProductDocumentId(null);
       if (location.state.reRunAgentId) {
         const matchingAgent = agents.find(a => a.id === location.state.reRunAgentId);
         if (matchingAgent) setActiveAgent(matchingAgent);
@@ -563,6 +566,7 @@ const Dashboard = () => {
     setTableSearch('');
     setScoreFilter('all');
     setDataSourceFilter('all');
+    setTargetProductDocumentId(null);
     setMobileMenuOpen(false);
     navigate('/');
   };
@@ -583,25 +587,36 @@ const Dashboard = () => {
 
     setTargetLeadProducts([]);
     setSelectedTargetLeadProduct(null);
+    setTargetProductDocumentId(null);
     setTargetProductUploading(true);
     setTargetProductUploadProgress(0);
     setError(null);
     try {
-      await uploadKnowledgeBaseDocument(file, setTargetProductUploadProgress);
+      const uploadData = await uploadKnowledgeBaseDocument(file, setTargetProductUploadProgress);
+      const documentId = uploadData?.document?.id;
+      if (!documentId) {
+        throw new Error('The uploaded product document was not assigned an ID.');
+      }
+      setTargetProductDocumentId(documentId);
       showToast(`Uploaded "${file.name}" to the product knowledge base.`, 'success');
 
-      if (prompt.trim()) {
-        setLoading(true);
-        const responseData = await searchTargetLeadProducts(prompt.trim());
-        if (responseData?.success === false) {
-          throw new Error(responseData.error || 'Product search failed after the upload.');
-        }
-        const products = Array.isArray(responseData?.products) ? responseData.products : [];
-        setTargetLeadProducts(products);
-        if (products.length === 0) {
-          setError(`No product entry matched "${prompt.trim()}". Check that the uploaded file contains a PRODUCT NAME heading, or try a different product search.`);
-        }
+      setTargetProductUploading(false);
+      setLoading(true);
+      const identifiedProduct = await identifyUploadedTargetLeadProduct(documentId);
+      if (identifiedProduct?.success !== true ||
+        typeof identifiedProduct.productName !== 'string' ||
+        !identifiedProduct.productName.trim() ||
+        typeof identifiedProduct.productId !== 'string' ||
+        !identifiedProduct.productId.trim()) {
+        throw new Error(identifiedProduct?.error || 'Could not identify a product name from the uploaded PDF.');
       }
+
+      showToast(`Identified "${identifiedProduct.productName}" in the PDF. Finding potential customers...`, 'success');
+      await handleTargetLeadProductSelect({
+        productId: identifiedProduct.productId,
+        name: identifiedProduct.productName,
+        documentId
+      });
     } catch (err) {
       console.error('[Target Lead Product Upload Error]', err);
       const message = err.response?.data?.error || err.message || 'Product knowledge upload failed.';
@@ -633,7 +648,8 @@ const Dashboard = () => {
     try {
       const startedJob = await startTargetLeadSearch({
         productId: product.productId,
-        productName: product.name
+        productName: product.name,
+        documentId: product.documentId
       });
       if (startedJob?.success === false || !startedJob?.jobId) {
         throw new Error(startedJob?.error || 'Target lead search could not be started.');
@@ -733,7 +749,7 @@ const Dashboard = () => {
       if (activeAgent.id === 'targetLeadSearch') {
         setSelectedTargetLeadProduct(null);
         setTargetLeadProducts([]);
-        responseData = await searchTargetLeadProducts(prompt.trim());
+        responseData = await searchTargetLeadProducts(prompt.trim(), targetProductDocumentId);
         if (responseData?.success === false) {
           throw new Error(responseData.error || 'Product search failed.');
         }
@@ -1170,6 +1186,7 @@ const Dashboard = () => {
                   setTableSearch('');
                   setTargetLeadProducts([]);
                   setSelectedTargetLeadProduct(null);
+                  setTargetProductDocumentId(null);
                 }}
                 style={{
                   display: 'flex',
@@ -1482,7 +1499,7 @@ const Dashboard = () => {
               <div>
                 <p style={{ color: '#0f172a', fontWeight: 700, margin: 0 }}>Product knowledge</p>
                 <p style={{ color: '#64748b', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>
-                  Search the current knowledge base, or upload one product document to add it first.
+                  Upload a new product document to discover potential customers who could benefit from it.
                 </p>
               </div>
               <label htmlFor="target-product-knowledge-upload" className="btn-brand-gradient" style={{
@@ -1507,10 +1524,6 @@ const Dashboard = () => {
                 style={{ display: 'none' }}
               />
             </div>
-            <p style={{ color: '#64748b', fontSize: '0.73rem', margin: '0.55rem 0 0' }}>
-              For uploaded files, include a <code>PRODUCT NAME:</code> heading so the workflow can identify the product.
-            </p>
-
             {targetLeadProducts.length > 0 && !selectedTargetLeadProduct && (
               <div style={{ marginTop: '1rem', borderTop: '1px solid #e2e8f0', paddingTop: '0.9rem' }}>
                 <p style={{ color: '#0f172a', fontWeight: 700, fontSize: '0.9rem', margin: '0 0 0.65rem' }}>
