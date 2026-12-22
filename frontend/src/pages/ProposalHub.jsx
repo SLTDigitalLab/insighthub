@@ -15,19 +15,25 @@ import ConfirmModal from '../components/ConfirmModal';
 import SolutionTemplatePanel from '../components/SolutionTemplatePanel';
 import ProductSolutionTemplatePanel from '../components/ProductSolutionTemplatePanel';
 import ProposalHubHeader from '../components/ProposalHubHeader';
+import ProposalReportPanel from '../components/ProposalReportPanel';
+import ProposalAnalytics from '../components/ProposalAnalytics';
+import { saveBlob } from '../utils/saveBlob';
+import { isProposalAdmin } from '../utils/proposalAccess';
 
 const statusOf = p => currentStatusOf(p); // one shared helper decides the current status of a row
 
 export default function ProposalHub() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive'
-  const [activeTab, setActiveTab] = useState(activeTabParam);
+  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics'
+  // Analytics is for admins only (the server refuses its numbers to anyone else)
+  const [activeTab, setActiveTab] = useState(activeTabParam === 'analytics' && !isProposalAdmin() ? 'generator' : activeTabParam);
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
   const [archiveOnly] = useState(searchParams.get('only') === 'archive');
 
   const [isAdmin, setIsAdmin] = useState(false);
   const [canDelete, setCanDelete] = useState(false); // admin or Section Manager
+  const [showReport, setShowReport] = useState(false); // the admin-only report export bar on the archive
   const [userEmail, setUserEmail] = useState('');
   const [userName, setUserName] = useState('');
   const [proposalUser, setProposalUser] = useState(null);
@@ -308,14 +314,7 @@ export default function ProposalHub() {
       showToast(`Generating ${format.toUpperCase()} export...`, 'info');
       // The Word / PDF of the CURRENT step (built from its content snapshot the first time if it is not stored yet)
       const { blob, fileName } = await downloadProposalStepFile(proposal.id, format, undefined, userEmail);
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
+      saveBlob(blob, fileName);
       showToast(`${format.toUpperCase()} downloaded successfully!`);
     } catch (err) {
       console.error('Export error:', err);
@@ -405,7 +404,7 @@ export default function ProposalHub() {
       )}
 
       {/* Top Header (shared with the Solution and Product + Solution pages) */}
-      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} />
+      <ProposalHubHeader activeTab={activeTab} onTab={tab => { if (tab === 'generator') return goToGenerator(); if (tab === 'archive') fetchSavedProposals(); handleTabChange(tab); }} count={savedProposals.length} showGenerate={!archiveOnly} showTemplate={isAdmin && !archiveOnly} showAnalytics={isAdmin} />
 
       {/* Main Content Area */}
       <main className="proposal-hub-main" style={{ flex: 1, padding: activeTab === 'generator' ? '20px 24px' : '32px 36px', maxWidth: activeTab === 'generator' ? '100%' : '1350px', margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
@@ -775,6 +774,9 @@ export default function ProposalHub() {
           </div>
         )}
 
+        {/* Analytics (admins only) */}
+        {isAdmin && activeTab === 'analytics' && <ProposalAnalytics />}
+
         {/* TAB 3: Generated Proposals Archive */}
         {activeTab === 'archive' && (
           <div>
@@ -803,8 +805,18 @@ export default function ProposalHub() {
                 >
                   <RefreshCw size={14} className={loadingProposals ? 'spin' : ''} /> Refresh
                 </button>
+                {isAdmin && (
+                  <button
+                    onClick={() => setShowReport(v => !v)}
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, background: showReport ? '#0284c7' : '#e0f2fe', color: showReport ? '#ffffff' : '#0369a1', border: '1px solid #7dd3fc', cursor: 'pointer', fontSize: '0.85rem', fontWeight: 700 }}
+                  >
+                    <FileSpreadsheet size={14} /> Export Report
+                  </button>
+                )}
               </div>
             </div>
+
+            {isAdmin && showReport && <ProposalReportPanel onClose={() => setShowReport(false)} />}
 
             {loadingProposals ? (
               <div style={{ textAlign: 'center', padding: '60px 20px', color: '#64748b' }}>

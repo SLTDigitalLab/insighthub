@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "customer-research",
-        "responseMode": "lastNode",
+        "responseMode": "onReceived",
         "options": {}
       },
       "id": "8372bfa1-1778-4e78-8e4d-181bce29a413",
@@ -34,7 +34,8 @@
       "position": [
         32,
         -96
-      ]
+      ],
+      "onError": "continueErrorOutput"
     },
     {
       "parameters": {
@@ -149,6 +150,48 @@
         320,
         -96
       ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook1').first().json.body.callbackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Webhook1').first().json.body.jobId, callbackToken: $('Webhook1').first().json.body.callbackToken, success: true, results: $json.results }) }}",
+        "options": {}
+      },
+      "id": "f904bc63-7b86-458f-866c-a687f48be5bf",
+      "name": "Send Results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        -96
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Webhook1').first().json.body.callbackUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Webhook1').first().json.body.jobId, callbackToken: $('Webhook1').first().json.body.callbackToken, success: false, error: 'The research agent failed' }) }}",
+        "options": {}
+      },
+      "id": "fc3fe738-1d7e-4281-a9cd-5a05221ba0dc",
+      "name": "Send Failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        124
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000
     }
   ],
   "connections": {
@@ -168,6 +211,13 @@
         [
           {
             "node": "Format Response1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Failure",
             "type": "main",
             "index": 0
           }
@@ -213,6 +263,17 @@
           {
             "node": "AI Agent1",
             "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Response1": {
+      "main": [
+        [
+          {
+            "node": "Send Results",
+            "type": "main",
             "index": 0
           }
         ]

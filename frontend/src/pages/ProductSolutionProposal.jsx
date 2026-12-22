@@ -59,7 +59,7 @@ export default function ProductSolutionProposal() {
 
   const startOver = () => { setSelection(null); setSearchParams({}, { replace: true }); };
 
-  const header = <ProposalHubHeader activeTab="generator" type="productSolution" typeLabel="Product + Solution Proposal" onGenerate={startOver} showGenerate showTemplate={isAdmin} />;
+  const header = <ProposalHubHeader activeTab="generator" type="productSolution" typeLabel="Product + Solution Proposal" onGenerate={startOver} showGenerate showTemplate={isAdmin} showAnalytics={isAdmin} />;
 
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column', color: '#0f172a', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>

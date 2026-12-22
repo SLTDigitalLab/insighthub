@@ -403,13 +403,17 @@ const withoutTag = name => changeTemplate(xml => { assert.ok(xml.includes(`{${na
 
   console.log('Archive: status, history, delete permissions work as for the other types');
   await ok('listed with its type; status updates and version history work; only admins / section managers delete', async () => {
-    const list = JSON.parse(Buffer.from((await http2('get', '/saved')).data).toString()).proposals;
+    const asAdmin = { 'x-user-email': 'admin@example.com' };
+    const own = await http2('get', '/saved');
+    assert.strictEqual(own.status, 200, 'an account manager gets their own proposals');
+    assert.ok(JSON.parse(Buffer.from(own.data).toString()).proposals.some(p => p.id === first.id), 'their proposal is listed');
+    const list = (await axios.get(`${base}/saved`, { headers: asAdmin })).data.proposals;
     const mine = list.find(p => p.id === first.id);
     assert.strictEqual(mine.proposalType, 'productSolution');
     assert.ok(mine.versions.length >= 3 && mine.versions[0].versionNumber === 1);
     const form = new FormData(); form.append('status', 'Sent'); form.append('note', 'sent');
     const st = await axios.post(`${base}/${first.id}/status`, form, { headers: asRep, validateStatus: () => true });
-    assert.strictEqual(st.status, 200, JSON.stringify(st.data));
+    assert.strictEqual(st.status, 200, 'an account manager changes the status of their own proposal: ' + JSON.stringify(st.data));
     const hist = JSON.parse(Buffer.from((await http2('get', `/${first.id}/history`)).data).toString());
     assert.strictEqual(hist.status, 'Sent');
     assert.strictEqual((await http2('delete', `/saved/${first.id}`)).status, 403, 'an account manager cannot delete');

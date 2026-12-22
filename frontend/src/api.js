@@ -82,25 +82,39 @@ export const fetchLeadDiscovery = async (promptText) => {
   return response.data;
 };
 
+// Runs an agent as a background job: check every 5 seconds until the report arrives
+const runBackgroundAgent = async (endpoint, promptText, label) => {
+  let { data } = await axios.post(endpoint, {
+    prompt: promptText
+  }, { timeout: 330000 });
+
+  const { jobId } = data;
+  const deadline = Date.now() + 16 * 60 * 1000;
+  while (data.status === 'running' && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 5000));
+    try {
+      ({ data } = await axios.get(`${endpoint}/${jobId}`, { timeout: 30000 }));
+    } catch (err) {
+      if (err.response?.status === 404) throw err;
+      console.warn(`[${label} Status Poll Warning]`, err.message);
+    }
+  }
+  if (data.status === 'running') throw new Error(`${label} timeout`);
+  if (data.status === 'failed') throw new Error(data.error);
+  return data;
+};
+
 /**
  * Fetches customer research report with verified company profiles & social links
  */
-export const fetchCustomerResearch = async (promptText) => {
-  const response = await axios.post(BACKEND_ENDPOINTS.customerResearch, {
-    prompt: promptText
-  }, { timeout: 330000 });
-  return response.data;
-};
+export const fetchCustomerResearch = (promptText) =>
+  runBackgroundAgent(BACKEND_ENDPOINTS.customerResearch, promptText, 'Customer research');
 
 /**
  * Fetches service improvement & review sentiment analysis
  */
-export const fetchHelpImproveService = async (promptText) => {
-  const response = await axios.post(BACKEND_ENDPOINTS.helpImproveService, {
-    prompt: promptText
-  }, { timeout: 240000 });
-  return response.data;
-};
+export const fetchHelpImproveService = (promptText) =>
+  runBackgroundAgent(BACKEND_ENDPOINTS.helpImproveService, promptText, 'Help improve service');
 
 /**
  * Fetches newly registered businesses from Sunday Observer registry and matches with Mobitel B2B solutions

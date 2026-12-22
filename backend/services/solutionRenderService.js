@@ -11,6 +11,9 @@ const solutionDiagram = require('./solutionDiagramService');
 const { docxToPdf } = require('./pdfService');
 const { GROUP_FLAG, buildSchema, flattenTags, applyReference } = require('./solutionSchemaService');
 const { files } = require('../proposal/renderSettings');
+const { justifyTerms } = require('./termsService');
+const { alignSignatureColumns } = require('./signatureColumnsService');
+const { alignBarSectionText } = require('./barSectionIndentService');
 
 // Fills a stored SOLUTION template with the (edited) tag values. Generic: the data is built from the template's own tags
 // (text -> string, raw XML -> paragraphs, loop -> rows), so no tag name is written here. The product renderer is not involved.
@@ -112,6 +115,8 @@ function describe(err) {
 function open(file, tags, values) {
   const zip = new PizZip(file);
   applyPlaceholderColours(zip); // placeholder runs take their colour from the label next to them (see placeholderColourService.js)
+  justifyTerms(zip); // every paragraph of the terms and conditions section prints justified (termsService.js)
+  alignSignatureColumns(zip); // Customer, Name and NIC/Registration No of the signature block start in one column (signatureColumnsService.js)
   // flattened: a cell written {#_group}{x}{/_group}{^_group}{x}{/_group} fills x of its row, not of a nested _group loop
   const flat = flattenTags(tags);
   const main = zip.file('word/document.xml');
@@ -133,8 +138,9 @@ const renderDoc = (zip, flat, values, pictures = {}) => {
   doc.render(data);
   return doc;
 };
-// one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers
-const finishDoc = doc => tidyContents(doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' })).buffer;
+// one table of contents, no blank entries (contentsTidyService.js); the PDF conversion updates its page numbers, after the
+// text of each heading-bar section is lined up with its bar (barSectionIndentService.js)
+const finishDoc = doc => { alignBarSectionText(doc.getZip()); return tidyContents(doc.getZip().generate({ type: 'nodebuffer', compression: 'DEFLATE' })).buffer; };
 
 // file: the template .docx buffer. tags: its tag list. Returns the filled .docx buffer (no logo: used to check an uploaded template).
 function fill(file, tags, values) {

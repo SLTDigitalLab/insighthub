@@ -1,20 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, FileText, Sparkles, Layers, Upload } from 'lucide-react';
+import { ArrowLeft, FileText, Sparkles, Layers, Upload, BarChart3 } from 'lucide-react';
 
 // The Proposal Hub header, shared by the Product, Solution and Product + Solution pages (it is the Product page's own header, moved here).
-//   activeTab  'generator' | 'archive' | 'template'   which tab is highlighted
+//   activeTab  'generator' | 'archive' | 'analytics' | 'template'   which tab is highlighted
 //   onTab      (tab) => void   what a tab does. Without it (the Solution and Product + Solution pages) "Generated Proposals" opens the archive and
 //              "Upload Latest Template" opens the template tab of `type` on the Product page; "Generate Proposal" goes to `generatePath` / onGenerate
 //   count      number in "Generated Proposals (N)"; read from the server when not given
 //   type       'product' | 'solution' | 'productSolution': the template tab that "Upload Latest Template" pre-selects
 //   typeLabel  small label next to the Enterprise badge (the proposal type); none on the Product page
-//   showGenerate / showTemplate  tab visibility (the Product page shows both only to admins)
-export default function ProposalHubHeader({ activeTab = 'generator', onTab = null, count = null, type = 'product', typeLabel = '', generatePath = '/proposals/product', onGenerate = null, showGenerate = false, showTemplate = false }) {
+//   showGenerate / showTemplate / showAnalytics  tab visibility (template and analytics: admins only)
+export default function ProposalHubHeader({ activeTab = 'generator', onTab = null, count = null, type = 'product', typeLabel = '', generatePath = '/proposals/product', onGenerate = null, showGenerate = false, showTemplate = false, showAnalytics = false }) {
   const navigate = useNavigate();
   const [fetched, setFetched] = useState(null);
-
   useEffect(() => {
     if (count !== null) return undefined;
     let cancelled = false;
@@ -27,6 +26,7 @@ export default function ProposalHubHeader({ activeTab = 'generator', onTab = nul
     if (onTab) return onTab(tab);
     if (tab === 'generator') return onGenerate ? onGenerate() : navigate(generatePath);
     if (tab === 'archive') return navigate('/proposals/product?tab=archive');
+    if (tab === 'analytics') return navigate('/proposals/product?tab=analytics');
     return navigate(`/proposals/product?tab=template${type === 'product' ? '' : `&type=${type}`}`);
   };
 
@@ -82,6 +82,13 @@ export default function ProposalHubHeader({ activeTab = 'generator', onTab = nul
           <Layers size={16} color={icon('archive')} />
           Generated Proposals{n !== null ? ` (${n})` : ''}
         </button>
+
+        {showAnalytics && (
+          <button onClick={() => go('analytics')} style={tabStyle('analytics')}>
+            <BarChart3 size={16} color={icon('analytics')} />
+            Analytics
+          </button>
+        )}
 
         {showTemplate && (
           <button onClick={() => go('template')} style={tabStyle('template')}>
