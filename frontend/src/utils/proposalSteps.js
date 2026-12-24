@@ -101,6 +101,6 @@ export const currentStatusOf = proposal => {
 };
 
 // Which button an archive row shows in the Edit position: Edit for Draft / Revised, View (read-only) for every other status
-export const rowActionOf = proposal => (isEditableStatus(currentStatusOf(proposal)) ? 'Edit' : 'View');
+export const rowActionOf = proposal => (!proposal.viewOnly && isEditableStatus(currentStatusOf(proposal)) ? 'Edit' : 'View');
 // Word download is off for Confirmed / Completed (Phase 2 #18); a Sent proposal can still be downloaded as Word
 export const wordBlockedFor = status => status === 'Confirmed' || status === 'Completed';

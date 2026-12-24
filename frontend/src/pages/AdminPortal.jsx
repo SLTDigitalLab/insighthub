@@ -6,6 +6,7 @@ import {
   FileText, ExternalLink, X, Check, UserPlus, Mail, Building, Briefcase, Trash2
 } from 'lucide-react';
 import axios from 'axios';
+import ExtraAccessField from '../components/ExtraAccessField';
 
 export const SLT_SECTIONS = [
   'Enterprise Large',
@@ -282,6 +283,20 @@ const AdminPortal = () => {
     } catch (err) {
       showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update designation.', 'error');
       setDesignationEdit(p => (p ? { ...p, saving: false } : p));
+    }
+  };
+
+  // View-only access to other sub-sections' proposals (covering for someone). The list sent replaces the stored one.
+  const saveExtraAccess = async (user, extraAccess) => {
+    try {
+      const currentAdmin = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
+      await axios.post('/api/admin/user-extra-access', { userId: user.id, extraAccess, requesterEmail: currentAdmin }, { headers: { 'x-user-email': currentAdmin } });
+      showToast('Extra access updated.', 'success');
+      fetchUsers();
+      return true;
+    } catch (err) {
+      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update extra access.', 'error');
+      return false;
     }
   };
 
@@ -1351,6 +1366,11 @@ const AdminPortal = () => {
                           >
                             Edit section
                           </button>
+                        )}
+                        {isApproved && u.role !== 'admin' && (
+                          <ExtraAccessField userId={u.id} value={u.extraAccess} suggestions={SME_AREAS}
+                            sections={ENTERPRISE_SECTIONS}
+                            onSave={list => saveExtraAccess(u, list)} />
                         )}
                       </td>
 

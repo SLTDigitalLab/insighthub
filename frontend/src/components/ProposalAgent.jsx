@@ -691,7 +691,7 @@ export default function ProposalAgent({ user = {}, accent = '#0284c7', initialPr
   // Bar showing the chosen business, with a back button
   const bizBar = viewOnly && initialProposal ? (
     <div>
-      <ViewOnlyBanner status={initialProposal.status} onBack={onViewBack} />
+      <ViewOnlyBanner status={initialProposal.status} onBack={onViewBack} shared={initialProposal.viewOnly} />
       <div style={S.bizBar}>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ fontWeight: 700, fontSize: '1.08rem', color: 'var(--text-main, #0f172a)' }}>{business.name}</div>

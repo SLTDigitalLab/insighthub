@@ -54,6 +54,7 @@ const redBtn = { ...smallBtn, background: '#fef2f2', color: '#ef4444', borderCol
 
 export default function ProposalStatusPanel({ proposal, userEmail, onChanged, onEdit, showToast }) {
   const refNo = proposal.id; // proposals are always addressed by their id; the reference number is optional
+  const viewOnly = !!proposal.viewOnly; // extra access: look and download only (the server refuses changes too)
   const [viewId, setViewId] = useState(null); // id of the step open in the read-only view
   const [hoverId, setHoverId] = useState(null);
   const [focusId, setFocusId] = useState(null);
@@ -255,7 +256,7 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
                       <button type="button" onClick={e => { e.stopPropagation(); open(); }} title={`View ${label} (read-only)`} aria-label={`View ${label}`} style={{ ...smallBtn, padding: '2px 8px', fontSize: '0.7rem' }}>
                         <Eye size={11} /> View
                       </button>
-                      {isCurrent && onEdit && isEditableStatus(h.status) && (
+                      {isCurrent && onEdit && !viewOnly && isEditableStatus(h.status) && (
                         <button type="button" onClick={e => { e.stopPropagation(); onEdit(); }} title="Open in the editor" aria-label={`Edit ${label}`} style={{ ...blueBtn, padding: '2px 8px', fontSize: '0.7rem' }}>
                           <Pencil size={11} /> Edit
                         </button>
@@ -271,6 +272,9 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
       </div>
 
       {/* Update status */}
+      {viewOnly ? (
+        <div style={{ marginTop: 14, fontSize: '0.85rem', fontWeight: 700, color: '#b45309' }}>View only: you have extra access to this proposal, so you cannot change its status or documents.</div>
+      ) : (
       <div style={{ marginTop: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 16px' }}>
         <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0B2A6F', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>Update status</div>
         {allowedNext.length === 0 ? (
@@ -335,11 +339,12 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
           </div>
         )}
       </div>
+      )}
 
       {viewIdx >= 0 && (
         <ProposalVersionView refNo={refNo} proposal={proposal} item={steps[viewIdx]} docRef={stepRef(baseRef, steps[viewIdx])}
           isCurrent={viewIdx === history.length - 1} userEmail={userEmail}
-          onClose={() => setViewId(null)} onEdit={onEdit} openDoc={openDoc} showToast={showToast} />
+          onClose={() => setViewId(null)} onEdit={viewOnly ? undefined : onEdit} openDoc={openDoc} showToast={showToast} />
       )}
     </div>
   );

@@ -1789,6 +1789,21 @@ app.post('/api/admin/user-manager', (req, res) => {
   }
 });
 
+// Admin Portal: extra view-only access to other sub-sections' proposals (e.g. covering for a manager).
+// extraAccess: [{ section, subSection }] - the whole list, [] removes all of it
+app.post('/api/admin/user-extra-access', (req, res) => {
+  try {
+    if (!verifyAdminRequest(req)) {
+      return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
+    }
+    const { userId, extraAccess } = req.body || {};
+    userService.setExtraAccess(userId, extraAccess);
+    res.json({ success: true, user: userService.getAllUsers().find(u => u.id === userId) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
 // 6. Admin Portal: User Action (Approve / Decline / Revoke from Admin Dashboard)
 app.post('/api/admin/user-action', async (req, res) => {
   try {

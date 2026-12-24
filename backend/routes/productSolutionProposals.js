@@ -74,7 +74,7 @@ router.post('/export', solutionRouter.guardProposal, async (req, res) => {
   } catch (e) { send(res, e, 'export'); }
 });
 
-router.post('/:id/regenerate', solutionRouter.guardProposal, async (req, res) => {
+router.post('/:id/regenerate', solutionRouter.guardChange, async (req, res) => {
   try {
     const user = (req.body && req.body.user) || {};
     const { uploadId, sheetName } = req.body || {}; // a revised quotation Excel (uploaded with /upload first), else the stored one is used
@@ -99,10 +99,10 @@ router.get('/:id/source', solutionRouter.guardProposal, (req, res) => {
 });
 
 router.get('/:id', solutionRouter.guardProposal, (req, res) => {
-  try { res.json({ success: true, ...ps.getProposal(req.params.id) }); } catch (e) { send(res, e, 'get'); }
+  try { res.json({ success: true, ...ps.getProposal(req.params.id), viewOnly: solutionRouter.viewOnlyOf(req) }); } catch (e) { send(res, e, 'get'); }
 });
 
-router.put('/:id/fields', solutionRouter.guardProposal, async (req, res) => {
+router.put('/:id/fields', solutionRouter.guardChange, async (req, res) => {
   try {
     const { fields, companyName, logo, diagrams, investmentColumns, extraTables } = req.body || {};
     const proposal = await ps.saveFields(req.params.id, { fields, companyName, logo, diagrams, investmentColumns, extraTables }, req.userEmail);

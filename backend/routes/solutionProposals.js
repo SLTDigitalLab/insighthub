@@ -28,14 +28,27 @@ function requireUser(req, res, next) {
 }
 router.use(requireUser);
 
-// A saved proposal (the :id of the route, or the `id` an export sends) may only be opened, exported or changed by someone who may see it:
-// admins all, a Section Manager their own + their account managers', everyone else their own. An unknown id is left to the route (404).
-function guardProposal(req, res, next) {
+// A saved proposal (the :id of the route, or the `id` an export sends) may only be opened or exported by someone who may see it, and
+// changed (guardChange) by someone who may manage it: extra access is view only. An unknown id is left to the route (404).
+const proposalOf = req => {
   const id = (req.params && req.params.id) || (req.body && req.body.id);
-  const proposal = id ? proposalStorage.getProposalById(String(id)) : null;
+  return id ? proposalStorage.getProposalById(String(id)) : null;
+};
+function guardProposal(req, res, next) {
+  const proposal = proposalOf(req);
   if (proposal && !userService.canSeeProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You do not have access to this proposal' });
   next();
 }
+function guardChange(req, res, next) {
+  const proposal = proposalOf(req);
+  if (proposal && !userService.canManageProposal(req.viewer, proposal)) return res.status(403).json({ error: 'You have view-only access to this proposal' });
+  next();
+}
+// for GET /:id: tells the page to open the proposal read-only
+const viewOnlyOf = req => {
+  const proposal = proposalOf(req);
+  return !!proposal && !userService.canManageProposal(req.viewer, proposal);
+};
 
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const upload = multer({
@@ -127,9 +140,7 @@ router.post('/export', guardProposal, async (req, res) => {
 
 // The proposal is found by its id (an old reference still works as the key). The reference is never validated here: an empty, missing
 // or junk reference must not stop any action.
-const resolveRef = guardProposal;
-
-router.post('/:id/regenerate', resolveRef, async (req, res) => {
+router.post('/:id/regenerate', guardChange, async (req, res) => {
   try {
     const user = (req.body && req.body.user) || {};
     const { uploadId, sheetName } = req.body || {}; // a revised quotation Excel (uploaded with /upload first), else the stored one is used
@@ -139,7 +150,7 @@ router.post('/:id/regenerate', resolveRef, async (req, res) => {
   } catch (e) { send(res, e, 'regenerate'); }
 });
 
-router.get('/:id/source', resolveRef, (req, res) => {
+router.get('/:id/source', guardProposal, (req, res) => {
   try {
     const { proposal } = solution.getSolution(req.params.id);
     const abs = docs.sourcePath(docs.keyOf(proposal));
@@ -153,11 +164,11 @@ router.get('/:id/source', resolveRef, (req, res) => {
   } catch (e) { send(res, e, 'source'); }
 });
 
-router.get('/:id', resolveRef, (req, res) => {
-  try { res.json({ success: true, ...solution.getSolution(req.params.id) }); } catch (e) { send(res, e, 'get'); }
+router.get('/:id', guardProposal, (req, res) => {
+  try { res.json({ success: true, ...solution.getSolution(req.params.id), viewOnly: viewOnlyOf(req) }); } catch (e) { send(res, e, 'get'); }
 });
 
-router.put('/:id/fields', resolveRef, async (req, res) => {
+router.put('/:id/fields', guardChange, async (req, res) => {
   try {
     const proposal = await solution.saveFields(req.params.id, { fields: req.body && req.body.fields, companyName: req.body && req.body.companyName, logo: req.body && req.body.logo, diagram: req.body && req.body.diagram }, req.userEmail);
     versionSvc.storeVersionFiles(docs.keyOf(proposal), proposal.currentVersion); // Word of this version in the background (a no-op when nothing changed)
@@ -168,6 +179,8 @@ router.put('/:id/fields', resolveRef, async (req, res) => {
 // shared with the Product + Solution routes (routes/productSolutionProposals.js)
 router.requireUser = requireUser;
 router.guardProposal = guardProposal;
+router.guardChange = guardChange;
+router.viewOnlyOf = viewOnlyOf;
 router.excelUpload = upload;
 
 module.exports = router;
