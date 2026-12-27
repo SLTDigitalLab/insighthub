@@ -39,8 +39,15 @@ const isSmeLabel = v => /^(REBM|SME) - /.test(String(v || ''));
 
 export const DESIGNATIONS = [
   'Account Manager',
-  'Section Manager'
+  'Section Manager',
+  'DGM',
+  'GM',
+  'Chief Officer'
 ];
+
+// Levels of the reporting line (the backend's userService uses the same): "Section Manager" is the Manager level.
+const SENIOR_LEVELS = { 'DGM': 2, 'GM': 3, 'Chief Officer': 4 };
+const levelOf = u => SENIOR_LEVELS[u.designation] || (/section/i.test(u.designation || '') || /section manager/i.test(u.userType || '') ? 1 : 0);
 
 const AdminPortal = () => {
   const navigate = useNavigate();
@@ -308,10 +315,10 @@ const AdminPortal = () => {
     try {
       const currentAdmin = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
       await axios.post('/api/admin/user-manager', { userId: user.id, managerId, requesterEmail: currentAdmin }, { headers: { 'x-user-email': currentAdmin } });
-      showToast('Section manager updated.', 'success');
+      showToast('Reporting line updated.', 'success');
       fetchUsers(undefined, false);
     } catch (err) {
-      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update the section manager.', 'error');
+      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update who they report to.', 'error');
     } finally {
       setManagerSaving('');
     }
@@ -319,6 +326,13 @@ const AdminPortal = () => {
   const sectionManagers = users
     .filter(u => u.status === 'approved' && ((u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType))))
     .sort((a, b) => String(a.name || a.email).localeCompare(String(b.name || b.email)));
+
+  // Who `u` may report to: an Account Manager a Manager; a Manager another Manager or anyone senior; a DGM or GM someone above them
+  const bossesFor = u => {
+    const level = levelOf(u);
+    if (level === 0) return sectionManagers;
+    return users.filter(m => m.status === 'approved' && (level === 1 ? levelOf(m) >= 1 : levelOf(m) > level));
+  };
 
   const saveProfile = async () => {
     const { user, section, subSection } = profileEdit;
@@ -1296,7 +1310,7 @@ const AdminPortal = () => {
                   const isDeclined = u.status === 'declined';
                   const isSectionMgr = (u.designation && u.designation.toLowerCase().includes('section')) ||
                                        (u.userType && u.userType.toLowerCase().includes('section'));
-                  const displayDesignation = isSectionMgr ? 'Section Manager' : 'Account Manager';
+                  const displayDesignation = SENIOR_LEVELS[u.designation] ? u.designation : isSectionMgr ? 'Section Manager' : 'Account Manager';
                   const isMobitel = u.company === 'Mobitel' || MOBITEL_SECTIONS.includes(u.section);
                   const isSme = u.section === 'SME' || u.section === 'REBM' || (u.userType && isSmeLabel(u.userType)) || !!u.rebmArea;
                   const displaySection = isSme
@@ -1395,23 +1409,23 @@ const AdminPortal = () => {
                             Edit designation
                           </button>
                         )}
-                        {isApproved && !isSectionMgr && (
+                        {isApproved && levelOf(u) < SENIOR_LEVELS['Chief Officer'] && u.role !== 'admin' && (
                           <div style={{ marginTop: '0.55rem', fontSize: '0.72rem', color: '#475569', minWidth: 170 }}>
-                            <div style={{ fontWeight: 700 }}>Section manager</div>
+                            <div style={{ fontWeight: 700 }}>Reports to</div>
                             <select
                               value={u.managerId || ''}
                               disabled={managerSaving === u.id}
                               onChange={e => saveManager(u, e.target.value)}
-                              title="Printed as the Secondary Contact of this user's proposals"
+                              title={levelOf(u) === 0 ? 'Their Manager, printed as the Secondary Contact of their proposals' : 'The person above them: they can view this user\'s proposals and the ones below'}
                               style={{ marginTop: '0.2rem', width: '100%', maxWidth: 200, padding: '0.3rem', border: '1px solid #cbd5e1', borderRadius: '0.4rem', fontSize: '0.75rem', background: '#fff' }}
                             >
-                              <option value="">{u.manager && u.manager.auto ? `Automatic: ${u.manager.name}` : 'Automatic: none found'}</option>
-                              {sectionManagers.filter(m => m.id !== u.id).map(m => (
-                                <option key={m.id} value={m.id}>{m.name || m.email}{m.subSection || m.rebmArea ? ` (${m.section === 'SME' ? 'SME - ' : ''}${m.subSection || m.rebmArea})` : ''}</option>
+                              <option value="">{levelOf(u) > 0 ? 'Not set' : u.manager && u.manager.auto ? `Automatic: ${u.manager.name}` : 'Automatic: none found'}</option>
+                              {bossesFor(u).filter(m => m.id !== u.id).map(m => (
+                                <option key={m.id} value={m.id}>{m.name || m.email}{SENIOR_LEVELS[m.designation] ? ` - ${m.designation}` : ''}{m.subSection || m.rebmArea ? ` (${m.section === 'SME' ? 'SME - ' : ''}${m.subSection || m.rebmArea})` : ''}</option>
                               ))}
-                              <option value="none">No section manager</option>
+                              {levelOf(u) === 0 && <option value="none">No section manager</option>}
                             </select>
-                            {!u.manager && u.managerId !== 'none' && (
+                            {levelOf(u) === 0 && !u.manager && u.managerId !== 'none' && (
                               <div style={{ color: '#b45309', fontWeight: 700, marginTop: '0.2rem' }}>Not set: the Secondary Contact prints empty</div>
                             )}
                           </div>

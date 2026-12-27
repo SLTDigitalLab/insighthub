@@ -35,6 +35,17 @@ function migrateLegacySection(user) {
 const PRIMARY_DESIGNATION = 'Account Manager';
 const secondaryDesignation = section => (section === 'SME' || section === LEGACY_SME_SECTION ? 'Regional Enterprise Business Manager' : 'Manager');
 
+// ---- Levels of the reporting line (Privileged Assignments) ----
+// "Manager" is the existing Section Manager designation. Anything else (Account Manager, admin titles) is level 0.
+const SENIOR_LEVELS = { 'DGM': 2, 'GM': 3, 'Chief Officer': 4 };
+const levelOf = u => {
+  if (!u) return 0;
+  if (SENIOR_LEVELS[u.designation]) return SENIOR_LEVELS[u.designation];
+  return (u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType)) ? 1 : 0;
+};
+// a GM's segment: Enterprise is the two Enterprise sections together; the other sections have no GM
+const segmentOf = section => ({ 'Enterprise Large': 'Enterprise', 'Enterprise Medium': 'Enterprise', 'SME': 'SME' }[section] || '');
+
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
 
@@ -123,7 +134,7 @@ class UserService {
   getAllUsers() {
     // manager: the Section Manager in use for this user ({ id, name, auto }), so the Admin Portal can show and change it
     return this.users.map(({ approvalToken, declineToken, ...safeUser }) => {
-      const m = this.managerOf(safeUser);
+      const m = this.reportsTo(safeUser);
       return { ...safeUser, manager: m ? { id: m.user.id, name: m.user.name || m.user.email, auto: m.auto } : null };
     });
   }
@@ -154,7 +165,7 @@ class UserService {
   updateDesignation(userId, designation) {
     const user = this.getUserById(userId);
     if (!user) throw new Error('User not found.');
-    if (!['Account Manager', 'Section Manager'].includes(designation)) throw new Error('Unknown designation.');
+    if (!['Account Manager', 'Section Manager', ...Object.keys(SENIOR_LEVELS)].includes(designation)) throw new Error('Unknown designation.');
     const hierarchy = this.formatUserHierarchy({
       company: user.company,
       section: user.section,
@@ -179,29 +190,55 @@ class UserService {
     return this.users.filter(u => u.status === 'approved' && this.isSectionManager(u));
   }
 
-  // { user, auto } or null
+  // { user, auto } or null: an Account Manager's Manager (printed as the Secondary Contact)
   managerOf(user) {
     if (!user) return null;
     const id = String(user.managerId || '');
     if (id === 'none') return null;
     if (id) {
       const chosen = this.users.find(u => u.id === id && u.id !== user.id && u.status === 'approved');
-      return chosen ? { user: chosen, auto: false } : null;
+      return chosen && levelOf(chosen) <= 1 ? { user: chosen, auto: false } : null; // a DGM or above is never a contact
     }
     const sub = String(user.subSection || user.rebmArea || '').toUpperCase();
-    if (!user.section || !sub) return null;
+    // automatic is for Account Managers only: two Managers of one sub-section must not become each other's manager
+    if (levelOf(user) > 0 || !user.section || !sub) return null;
     const same = this.sectionManagers().filter(u => u.id !== user.id && u.section === user.section && String(u.subSection || u.rebmArea || '').toUpperCase() === sub);
     return same.length === 1 ? { user: same[0], auto: true } : null;
   }
 
-  // Admin: managerId = a Section Manager's id, 'none', or '' (back to automatic)
+  // Who a user reports to, one step up: { user, auto } or null. Only an Account Manager gets an automatic Manager; for everyone
+  // above, the link is the one an admin chose (two Managers of one sub-section must not end up "reporting" to each other).
+  reportsTo(user) {
+    if (!user) return null;
+    const level = levelOf(user);
+    if (level === 0) return this.managerOf(user);
+    const boss = this.users.find(u => u.id === user.managerId && u.id !== user.id && u.status === 'approved');
+    // checked when read too: a demoted or promoted person's old link must not keep giving access
+    return boss && levelOf(boss) >= Math.max(level, 1) && (level === 1 || levelOf(boss) > level) ? { user: boss, auto: false } : null;
+  }
+
+  // Is `boss` anywhere above `user` in the reporting line?
+  isAbove(boss, user) {
+    const seen = new Set();
+    for (let link = this.reportsTo(user); link && !seen.has(link.user.id); link = this.reportsTo(link.user)) {
+      if (link.user.id === boss.id) return true;
+      seen.add(link.user.id);
+    }
+    return false;
+  }
+
+  // Admin: managerId = the id of the person this user reports to, 'none', or '' (back to automatic)
   setManager(userId, managerId) {
     const user = this.getUserById(userId);
     if (!user) throw new Error('User not found.');
     const id = String(managerId || '').trim();
     if (id && id !== 'none') {
       const m = this.getUserById(id);
-      if (!m || m.id === user.id || m.status !== 'approved' || !this.isSectionManager(m)) throw new Error('Choose an approved Section Manager.');
+      const level = levelOf(user);
+      if (level === 0 && (!m || levelOf(m) !== 1)) throw new Error('Choose an approved Section Manager.');
+      if (!m || m.id === user.id || m.status !== 'approved') throw new Error('Choose an approved Section Manager or above.');
+      if (level > 0 && (levelOf(m) < level || (level > 1 && levelOf(m) === level))) throw new Error('Choose someone above this user.');
+      if (this.isAbove(user, m)) throw new Error('That would make a loop: they already report to this user.');
     }
     if (id) user.managerId = id; else delete user.managerId;
     this.saveUsers();
@@ -240,19 +277,10 @@ class UserService {
     return user;
   }
 
-  // The proposal's section / sub-section is the one in its reference (the creator's when it was made); a reference without one
-  // ("SLTM-") falls back to the creator's current section.
   hasExtraAccess(user, proposal) {
     const list = user && user.extraAccess;
     if (!Array.isArray(list) || !list.length) return false;
-    // required here: both modules require this one, so a top-level require would be circular
-    const { sectionOf } = require('./proposalReportService');
-    let { section, subSection } = sectionOf(require('./proposalDocsService').baseRefOf(proposal));
-    if (!section || !subSection) {
-      const owner = this.getUserByEmail(String(proposal.generatedBy || '')) || {};
-      section = owner.section;
-      subSection = owner.subSection || owner.rebmArea;
-    }
+    const { section, subSection } = this.placeOf(proposal);
     const sub = String(subSection || '').toUpperCase();
     return !!section && !!sub && list.some(a => a.section === section && a.subSection === sub);
   }
@@ -267,7 +295,32 @@ class UserService {
   canSeeProposal(viewer, proposal) {
     if (this.canManageProposal(viewer, proposal)) return true;
     if (!viewer || !viewer.approved || !proposal) return false;
-    return this.hasExtraAccess(this.getUserByEmail(String((viewer.user && viewer.user.email) || '')), proposal);
+    const me = this.getUserByEmail(String((viewer.user && viewer.user.email) || ''));
+    return this.seesAsSenior(me, proposal) || this.hasExtraAccess(me, proposal);
+  }
+
+  // View only, from the role: a Chief Officer sees everything, a GM their segment, anyone else the people below them.
+  seesAsSenior(me, proposal) {
+    if (!me) return false;
+    const level = levelOf(me);
+    if (level === SENIOR_LEVELS['Chief Officer']) return true;
+    if (level === SENIOR_LEVELS.GM) {
+      const segment = segmentOf(me.section);
+      if (segment && segmentOf(this.placeOf(proposal).section) === segment) return true;
+    }
+    const owner = this.getUserByEmail(String(proposal.generatedBy || ''));
+    return level > 0 && !!owner && this.isAbove(me, owner);
+  }
+
+  // The proposal's section / sub-section is the one in its reference (the creator's when it was made); a reference without one
+  // ("SLTM-") falls back to the creator's current section.
+  placeOf(proposal) {
+    // required here: both modules require this one, so a top-level require would be circular
+    const { sectionOf } = require('./proposalReportService');
+    const { section, subSection } = sectionOf(require('./proposalDocsService').baseRefOf(proposal));
+    if (section && subSection) return { section, subSection };
+    const owner = this.getUserByEmail(String(proposal.generatedBy || '')) || {};
+    return { section: owner.section, subSection: owner.subSection || owner.rebmArea };
   }
 
   canManageProposal(viewer, proposal) {
@@ -457,7 +510,7 @@ class UserService {
       company: detectedCompany,
       section: section || (userType && /^(REBM|SME) - /.test(userType) ? 'SME' : (detectedCompany === 'Mobitel' ? 'Mobitel SME' : 'Enterprise Large')),
       subSection: subSection || rebmArea,
-      designation: designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
+      designation: SENIOR_LEVELS[designation] ? 'Account Manager' : designation || (userType && userType.includes('Section') ? 'Section Manager' : 'Account Manager'),
       userType,
       rebmArea
     });

@@ -273,7 +273,7 @@ export default function ProposalStatusPanel({ proposal, userEmail, onChanged, on
 
       {/* Update status */}
       {viewOnly ? (
-        <div style={{ marginTop: 14, fontSize: '0.85rem', fontWeight: 700, color: '#b45309' }}>View only: you have extra access to this proposal, so you cannot change its status or documents.</div>
+        <div style={{ marginTop: 14, fontSize: '0.85rem', fontWeight: 700, color: '#b45309' }}>View only: you can see this proposal, but you cannot change its status or documents.</div>
       ) : (
       <div style={{ marginTop: 14, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10, padding: '14px 16px' }}>
         <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0B2A6F', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 10 }}>Update status</div>
