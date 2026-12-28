@@ -7,6 +7,9 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import ExtraAccessField from '../components/ExtraAccessField';
+import HierarchyTree from '../components/HierarchyTree';
+import AccessHistory from '../components/AccessHistory';
+import { SENIOR_LEVELS, levelOf } from '../utils/hierarchyTree';
 
 export const SLT_SECTIONS = [
   'Enterprise Large',
@@ -45,10 +48,6 @@ export const DESIGNATIONS = [
   'Chief Officer'
 ];
 
-// Levels of the reporting line (the backend's userService uses the same): "Section Manager" is the Manager level.
-const SENIOR_LEVELS = { 'DGM': 2, 'GM': 3, 'Chief Officer': 4 };
-const levelOf = u => SENIOR_LEVELS[u.designation] || (/section/i.test(u.designation || '') || /section manager/i.test(u.userType || '') ? 1 : 0);
-
 const AdminPortal = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -62,7 +61,7 @@ const AdminPortal = () => {
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState(queryTab || 'invite'); // 'invite' | 'pending' | 'approved' | 'declined' | 'all'
+  const [activeTab, setActiveTab] = useState(queryTab || 'invite'); // 'invite' | 'pending' | 'approved' | 'declined' | 'all' | 'hierarchy' | 'history'
   const [searchTerm, setSearchTerm] = useState('');
   const [sectionFilter, setSectionFilter] = useState('all');
   const [subSectionFilter, setSubSectionFilter] = useState('all');
@@ -480,6 +479,16 @@ const AdminPortal = () => {
       </div>
     );
   }
+
+  const showsUserList = activeTab !== 'hierarchy' && activeTab !== 'history'; // those two have their own view
+  // From the hierarchy tree: the Authorized list narrowed to that one person (clearing the search box shows everyone again)
+  const openUser = user => {
+    setSectionFilter('all');
+    setSubSectionFilter('all');
+    setDesignationFilter('all');
+    setSearchTerm(user.email);
+    handleTabChange('approved');
+  };
 
   const pendingUsers = users.filter(u => u.status === 'pending_approval');
   const approvedUsers = users.filter(u => u.status === 'approved');
@@ -932,9 +941,35 @@ const AdminPortal = () => {
             >
               All Users ({users.length})
             </button>
+
+            <button
+              onClick={() => handleTabChange('hierarchy')}
+              style={{
+                padding: '0.5rem 1rem', borderRadius: '0.5rem', border: 'none',
+                background: activeTab === 'hierarchy' ? '#ffffff' : 'transparent',
+                color: activeTab === 'hierarchy' ? '#0f172a' : '#475569',
+                fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer',
+                boxShadow: activeTab === 'hierarchy' ? '0 2px 4px rgba(0,0,0,0.05)' : 'none'
+              }}
+            >
+              Hierarchy
+            </button>
+
+            <button
+              onClick={() => handleTabChange('history')}
+              style={{
+                padding: '0.5rem 1rem', borderRadius: '0.5rem', border: 'none',
+                background: activeTab === 'history' ? '#ffffff' : 'transparent',
+                color: activeTab === 'history' ? '#0f172a' : '#475569',
+                fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer',
+                boxShadow: activeTab === 'history' ? '0 2px 4px rgba(0,0,0,0.05)' : 'none'
+              }}
+            >
+              Access History
+            </button>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          {showsUserList && <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             {/* Section Filter */}
             <select
               value={sectionFilter}
@@ -1019,8 +1054,11 @@ const AdminPortal = () => {
             >
               <RefreshCw size={14} className={loading ? 'spin' : ''} />
             </button>
-          </div>
+          </div>}
         </div>
+
+        {activeTab === 'hierarchy' && <HierarchyTree users={users} onOpen={openUser} />}
+        {activeTab === 'history' && <AccessHistory />}
 
         {/* Tab 1: Invite / Authorize SLT Users Form */}
         {activeTab === 'invite' && (
@@ -1280,7 +1318,7 @@ const AdminPortal = () => {
         )}
 
         {/* Users Table */}
-        <div className="table-responsive" style={{
+        {showsUserList && <div className="table-responsive" style={{
           background: '#ffffff', borderRadius: '1rem', border: '1px solid #e2e8f0',
           boxShadow: '0 4px 12px rgba(0,0,0,0.03)', overflowX: 'auto', WebkitOverflowScrolling: 'touch'
         }}>
@@ -1550,7 +1588,7 @@ const AdminPortal = () => {
               )}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
     </div>
   );
