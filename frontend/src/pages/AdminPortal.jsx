@@ -9,7 +9,7 @@ import axios from 'axios';
 import ExtraAccessField from '../components/ExtraAccessField';
 import HierarchyTree from '../components/HierarchyTree';
 import AccessHistory from '../components/AccessHistory';
-import { SENIOR_LEVELS, levelOf } from '../utils/hierarchyTree';
+import { SENIOR_LEVELS, levelOf, segmentOf } from '../utils/hierarchyTree';
 
 export const SLT_SECTIONS = [
   'Enterprise Large',
@@ -54,6 +54,8 @@ const AdminPortal = () => {
   const queryTab = searchParams.get('tab');
 
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // '' for the main administrator; a section admin's business (Government / Enterprise / SME). The server enforces the limits.
+  const [mySegment, setMySegment] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [loginError, setLoginError] = useState('');
@@ -115,7 +117,7 @@ const AdminPortal = () => {
       }
 
       const cachedRole = localStorage.getItem('userRole');
-      const isCandidate = adminList.includes(storedEmail) || cachedRole === 'admin';
+      const isCandidate = adminList.includes(storedEmail) || cachedRole === 'admin' || !!localStorage.getItem('adminSegment');
 
       if (!isCandidate) {
         console.warn('[Admin Security] Non-admin access attempt prevented:', storedEmail);
@@ -126,9 +128,13 @@ const AdminPortal = () => {
 
       try {
         const verifyRes = await axios.post('/api/auth/verify-access', { email: storedEmail });
-        if (verifyRes.data?.success && verifyRes.data?.approved && verifyRes.data?.role === 'admin') {
+        const segment = verifyRes.data?.adminSegment || '';
+        if (verifyRes.data?.success && verifyRes.data?.approved && (verifyRes.data?.role === 'admin' || segment)) {
           setIsAuthenticated(true);
-          localStorage.setItem('insightHub_adminAuth', 'true');
+          if (segment) {
+            setMySegment(segment);
+            setInviteSection(SLT_SECTIONS.find(s => segmentOf(s) === segment));
+          } else localStorage.setItem('insightHub_adminAuth', 'true');
           fetchUsers(storedEmail);
         } else {
           localStorage.removeItem('insightHub_adminAuth');
@@ -205,6 +211,7 @@ const AdminPortal = () => {
     localStorage.removeItem('userEmail');
     localStorage.removeItem('userName');
     localStorage.removeItem('userRole');
+    localStorage.removeItem('adminSegment');
     localStorage.removeItem('msalUser');
     setIsAuthenticated(false);
     navigate('/login');
@@ -332,6 +339,22 @@ const AdminPortal = () => {
     if (level === 0) return sectionManagers;
     return users.filter(m => m.status === 'approved' && (level === 1 ? levelOf(m) >= 1 : levelOf(m) > level));
   };
+
+  const saveSectionAdmin = async (user, enabled) => {
+    try {
+      const currentAdmin = (localStorage.getItem('userEmail') || '').toLowerCase().trim();
+      await axios.post('/api/admin/user-section-admin', { userId: user.id, enabled, requesterEmail: currentAdmin }, { headers: { 'x-user-email': currentAdmin } });
+      showToast('Section admin updated.', 'success');
+      fetchUsers(undefined, false);
+    } catch (err) {
+      showToast((err.response && err.response.data && err.response.data.error) || 'Failed to update section admin.', 'error');
+    }
+  };
+
+  // What the signed-in person may choose: a section admin only their own business, and no Chief Officer
+  const sltSections = mySegment ? SLT_SECTIONS.filter(s => segmentOf(s) === mySegment) : SLT_SECTIONS;
+  const allSections = mySegment ? sltSections : ENTERPRISE_SECTIONS;
+  const designations = mySegment ? DESIGNATIONS.filter(d => d !== 'Chief Officer') : DESIGNATIONS;
 
   const saveProfile = async () => {
     const { user, section, subSection } = profileEdit;
@@ -545,7 +568,7 @@ const AdminPortal = () => {
             <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#0f172a' }}>Designation</h3>
             <p style={{ margin: '0.3rem 0 1rem', fontSize: '0.8rem', color: '#64748b' }}>{designationEdit.user.email}</p>
             <select value={designationEdit.designation} onChange={e => setDesignationEdit(p => ({ ...p, designation: e.target.value }))} style={{ width: '100%', padding: '0.6rem', border: '1px solid #cbd5e1', borderRadius: '0.5rem' }}>
-              {DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
+              {designations.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', marginTop: '1.1rem' }}>
               <button type="button" disabled={designationEdit.saving} onClick={() => setDesignationEdit(null)} style={{ padding: '0.5rem 1rem', borderRadius: '0.5rem', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontWeight: 600 }}>Cancel</button>
@@ -562,7 +585,7 @@ const AdminPortal = () => {
             <p style={{ margin: '0.3rem 0 1rem', fontSize: '0.8rem', color: '#64748b' }}>{profileEdit.user.email}. Used in the reference number of the proposals this user generates.</p>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Section</label>
             <select value={profileEdit.section} onChange={e => setProfileEdit(p => ({ ...p, section: e.target.value }))} style={{ width: '100%', padding: '0.6rem', border: '1px solid #cbd5e1', borderRadius: '0.5rem', marginBottom: '0.9rem' }}>
-              {ENTERPRISE_SECTIONS.map(sec => <option key={sec} value={sec}>{sec}</option>)}
+              {allSections.map(sec => <option key={sec} value={sec}>{sec}</option>)}
             </select>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, marginBottom: '0.3rem' }}>Sub-section</label>
             <input type="text" value={profileEdit.subSection} maxLength={20} onChange={e => setProfileEdit(p => ({ ...p, subSection: e.target.value.toUpperCase() }))} placeholder="e.g. WPE" style={{ width: '100%', padding: '0.6rem', border: '1px solid #cbd5e1', borderRadius: '0.5rem', boxSizing: 'border-box' }} />
@@ -607,7 +630,7 @@ const AdminPortal = () => {
               Access Permission & User Management
             </h1>
             <p style={{ fontSize: '0.78rem', color: '#64748b', margin: 0 }}>
-              SLT-Mobitel Enterprise Access Control
+              {mySegment ? `${mySegment} section admin: you see and manage ${mySegment} only` : 'SLT-Mobitel Enterprise Access Control'}
             </p>
           </div>
         </div>
@@ -637,7 +660,7 @@ const AdminPortal = () => {
       </header>
 
       {/* Main Admin Content Container */}
-      <div className="admin-portal-container" style={{ maxWidth: '1200px', margin: '2rem auto', padding: '0 1.5rem', boxSizing: 'border-box' }}>
+      <div className="admin-portal-container" style={{ maxWidth: activeTab === 'hierarchy' ? '1700px' : '1200px', margin: '2rem auto', padding: '0 1.5rem', boxSizing: 'border-box' }}>
         {/* KPI Stats Banner (Interactive Clickable Filters) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '2rem' }}>
           <div
@@ -1086,7 +1109,7 @@ const AdminPortal = () => {
                     type="button"
                     onClick={() => {
                       setInviteCompany('SLT');
-                      setInviteSection('Enterprise Large');
+                      setInviteSection(sltSections[0]);
                     }}
                     style={{
                       flex: 1, padding: '0.65rem 0.4rem', fontSize: '0.85rem', fontWeight: 700,
@@ -1098,7 +1121,7 @@ const AdminPortal = () => {
                   >
                     SLT (Telecom)
                   </button>
-                  <button
+                  {!mySegment && <button
                     type="button"
                     onClick={() => {
                       setInviteCompany('Mobitel');
@@ -1113,7 +1136,7 @@ const AdminPortal = () => {
                     }}
                   >
                     Mobitel
-                  </button>
+                  </button>}
                 </div>
               </div>
 
@@ -1130,7 +1153,7 @@ const AdminPortal = () => {
                     border: '1px solid #cbd5e1', borderRadius: '0.65rem', outline: 'none', background: '#ffffff', color: '#0f172a'
                   }}
                 >
-                  {(inviteCompany === 'Mobitel' ? MOBITEL_SECTIONS : SLT_SECTIONS).map(sec => (
+                  {(inviteCompany === 'Mobitel' ? MOBITEL_SECTIONS : sltSections).map(sec => (
                     <option key={sec} value={sec}>{sec}</option>
                   ))}
                 </select>
@@ -1189,7 +1212,7 @@ const AdminPortal = () => {
                     border: '1px solid #cbd5e1', borderRadius: '0.65rem', outline: 'none', background: '#ffffff', color: '#0f172a'
                   }}
                 >
-                  {DESIGNATIONS.map(d => (
+                  {designations.map(d => (
                     <option key={d} value={d}>{d}</option>
                   ))}
                 </select>
@@ -1263,6 +1286,7 @@ const AdminPortal = () => {
                     onChange={(e) => {
                       const val = e.target.value;
                       setInviteEmail(val);
+                      if (mySegment) return; // their own section only
                       if (val.toLowerCase().includes('@mobitel.lk') && inviteCompany !== 'Mobitel') {
                         setInviteCompany('Mobitel');
                         setInviteSection('Mobitel SME');
@@ -1281,7 +1305,7 @@ const AdminPortal = () => {
               </div>
 
               {/* 8. Access Role */}
-              <div>
+              {!mySegment && <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: '#1e293b', marginBottom: '0.35rem' }}>
                   Platform Access Role
                 </label>
@@ -1296,7 +1320,7 @@ const AdminPortal = () => {
                   <option value="user">Standard User ({inviteDesignation})</option>
                   <option value="admin">Administrator (Full Access)</option>
                 </select>
-              </div>
+              </div>}
 
               {/* Submit Button */}
               <div>
@@ -1346,6 +1370,7 @@ const AdminPortal = () => {
                   const isApproved = u.status === 'approved';
                   const isPending = u.status === 'pending_approval';
                   const isDeclined = u.status === 'declined';
+                  const editable = !mySegment || u.manageable; // a section admin also sees the Chief Officer, read only
                   const isSectionMgr = (u.designation && u.designation.toLowerCase().includes('section')) ||
                                        (u.userType && u.userType.toLowerCase().includes('section'));
                   const displayDesignation = SENIOR_LEVELS[u.designation] ? u.designation : isSectionMgr ? 'Section Manager' : 'Account Manager';
@@ -1379,6 +1404,13 @@ const AdminPortal = () => {
                         <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', color: '#0066FF', fontWeight: 600 }}>
                           {u.email}
                         </span>
+                        {u.sectionAdmin && (
+                          <div style={{ marginTop: '0.25rem' }}>
+                            <span style={{ display: 'inline-block', fontSize: '0.68rem', fontWeight: 800, padding: '0.1rem 0.45rem', borderRadius: '0.35rem', background: '#fef2f2', color: '#b91c1c', textTransform: 'uppercase' }}>
+                              {segmentOf(u.section)} admin
+                            </span>
+                          </div>
+                        )}
                         {u.role === 'admin' && (
                           <div style={{ marginTop: '0.25rem' }}>
                             <span style={{
@@ -1410,7 +1442,7 @@ const AdminPortal = () => {
                         {isApproved && (!u.section || !(u.subSection || u.rebmArea)) && (
                           <div style={{ fontSize: '0.7rem', color: '#b45309', fontWeight: 700, marginTop: '0.2rem' }}>Section / sub-section not set</div>
                         )}
-                        {isApproved && (
+                        {isApproved && editable && (
                           <button
                             type="button"
                             onClick={() => setProfileEdit({ user: u, section: ENTERPRISE_SECTIONS.includes(u.section) ? u.section : 'Enterprise Large', subSection: u.subSection || u.rebmArea || '', saving: false })}
@@ -1419,9 +1451,9 @@ const AdminPortal = () => {
                             Edit section
                           </button>
                         )}
-                        {isApproved && u.role !== 'admin' && (
+                        {isApproved && editable && u.role !== 'admin' && (
                           <ExtraAccessField userId={u.id} value={u.extraAccess} suggestions={SME_AREAS}
-                            sections={ENTERPRISE_SECTIONS}
+                            sections={allSections}
                             onSave={list => saveExtraAccess(u, list)} />
                         )}
                       </td>
@@ -1438,7 +1470,7 @@ const AdminPortal = () => {
                         }}>
                           {displayDesignation}
                         </span>
-                        {isApproved && (
+                        {isApproved && editable && (
                           <button
                             type="button"
                             onClick={() => setDesignationEdit({ user: u, designation: displayDesignation, saving: false })}
@@ -1447,7 +1479,13 @@ const AdminPortal = () => {
                             Edit designation
                           </button>
                         )}
-                        {isApproved && levelOf(u) < SENIOR_LEVELS['Chief Officer'] && u.role !== 'admin' && (
+                        {!mySegment && isApproved && u.role !== 'admin' && segmentOf(u.section) && (
+                          <label style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', marginTop: '0.45rem', fontSize: '0.72rem', fontWeight: 700, color: '#475569', cursor: 'pointer' }}>
+                            <input type="checkbox" checked={!!u.sectionAdmin} onChange={e => saveSectionAdmin(u, e.target.checked)} />
+                            {segmentOf(u.section)} section admin
+                          </label>
+                        )}
+                        {isApproved && editable && levelOf(u) < SENIOR_LEVELS['Chief Officer'] && u.role !== 'admin' && (
                           <div style={{ marginTop: '0.55rem', fontSize: '0.72rem', color: '#475569', minWidth: 170 }}>
                             <div style={{ fontWeight: 700 }}>Reports to</div>
                             <select
@@ -1489,7 +1527,9 @@ const AdminPortal = () => {
                       </td>
 
                       <td style={{ padding: '1rem 1.25rem', textAlign: 'right' }}>
-                        {isPending ? (
+                        {!editable ? (
+                          <span style={{ fontSize: '0.78rem', color: '#94a3b8' }}>View only</span>
+                        ) : isPending ? (
                           <div style={{ display: 'inline-flex', gap: '0.5rem' }}>
                             <button
                               onClick={() => handleUserAction(u.id, 'approve')}

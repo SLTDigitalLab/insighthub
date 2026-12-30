@@ -43,8 +43,9 @@ const levelOf = u => {
   if (SENIOR_LEVELS[u.designation]) return SENIOR_LEVELS[u.designation];
   return (u.designation && /section/i.test(u.designation)) || (u.userType && /section manager/i.test(u.userType)) ? 1 : 0;
 };
-// a GM's segment: Enterprise is the two Enterprise sections together; the other sections have no GM
-const segmentOf = section => ({ 'Enterprise Large': 'Enterprise', 'Enterprise Medium': 'Enterprise', 'SME': 'SME' }[section] || '');
+// the business of a section (a GM's and a section admin's reach): Enterprise is the two Enterprise sections together; the other
+// sections have none
+const segmentOf = section => ({ 'Government': 'Government', 'Enterprise Large': 'Enterprise', 'Enterprise Medium': 'Enterprise', 'SME': 'SME' }[section] || '');
 
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
 const USERS_FILE = path.join(DATA_DIR, 'users.json');
@@ -255,8 +256,28 @@ class UserService {
     return { name: clean(u.name), designation: m ? secondaryDesignation(user.section) : '', phone: clean(u.mobileNumber), email: clean(u.email), division: clean(u.department) || clean(u.rebmArea) };
   }
 
+  // ---- Section admin ---------------------------------------------------------------------------------------------------------
+  // user.sectionAdmin: set by the main administrator. They manage the users of their own business (services/adminScope.js) and see
+  // its proposals. The business follows their section.
+  adminSegment(user) {
+    return user && user.sectionAdmin && user.status === 'approved' ? segmentOf(user.section) : '';
+  }
+
+  setSectionAdmin(userId, enabled) {
+    const user = this.getUserById(userId);
+    if (!user) throw new Error('User not found.');
+    if (enabled) {
+      if (user.status !== 'approved' || user.role === 'admin') throw new Error('Choose an approved user who is not an administrator.');
+      if (!segmentOf(user.section)) throw new Error('A section admin needs a Government, Enterprise or SME section.');
+      user.sectionAdmin = true;
+    } else delete user.sectionAdmin;
+    this.saveUsers();
+    return user;
+  }
+
   // ---- Extra access (view only) --------------------------------------------------------------------------------------------
-  // user.extraAccess: [{ section, subSection }] an admin added so that the user also SEES the proposals of those sub-sections, e.g.
+  // user.extraAccess: [{ section, subSection }] an admin added so that the user also SEES the proposals of those sub-sections
+  // (subSection '*' = the whole section), e.g.
   // while covering for another manager. It never lets them change anything, and it does not touch their own section / sub-section.
   // The list given replaces the old one ([] removes all of it).
   setExtraAccess(userId, list) {
@@ -269,7 +290,7 @@ class UserService {
       const section = String((item && item.section) || '');
       const subSection = String((item && item.subSection) || '').trim().toUpperCase();
       if (!sections.includes(section)) throw new Error('Unknown section.');
-      if (!/^[A-Z0-9]{1,20}$/.test(subSection)) throw new Error('Sub-section must be 1-20 letters or digits.');
+      if (subSection !== '*' && !/^[A-Z0-9]{1,20}$/.test(subSection)) throw new Error('Sub-section must be 1-20 letters or digits.');
       entries.set(`${section} ${subSection}`, { section, subSection });
     });
     if (entries.size) user.extraAccess = [...entries.values()]; else delete user.extraAccess;
@@ -282,7 +303,7 @@ class UserService {
     if (!Array.isArray(list) || !list.length) return false;
     const { section, subSection } = this.placeOf(proposal);
     const sub = String(subSection || '').toUpperCase();
-    return !!section && !!sub && list.some(a => a.section === section && a.subSection === sub);
+    return !!section && list.some(a => a.section === section && (a.subSection === '*' || a.subSection === sub));
   }
 
   // ---- Who sees which generated proposals (Phase 2) ---------------------------------------------------------------------------
@@ -302,6 +323,8 @@ class UserService {
   // View only, from the role: a Chief Officer sees everything, a GM their segment, anyone else the people below them.
   seesAsSenior(me, proposal) {
     if (!me) return false;
+    const adminOf = this.adminSegment(me);
+    if (adminOf && segmentOf(this.placeOf(proposal).section) === adminOf) return true;
     const level = levelOf(me);
     if (level === SENIOR_LEVELS['Chief Officer']) return true;
     if (level === SENIOR_LEVELS.GM) {
@@ -627,6 +650,7 @@ class UserService {
         approved: true,
         status: 'approved',
         role: user.role || 'user',
+        adminSegment: this.adminSegment(user),
         user: {
           id: user.id,
           name: user.name,
@@ -724,3 +748,4 @@ module.exports.PRIMARY_DESIGNATION = PRIMARY_DESIGNATION;
 module.exports.secondaryDesignation = secondaryDesignation;
 module.exports.SECTIONS = [...SLT_SECTIONS, ...MOBITEL_SECTIONS];
 module.exports.levelOf = levelOf;
+module.exports.segmentOf = segmentOf;

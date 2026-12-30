@@ -32,7 +32,7 @@ const ProtectedRoute = ({ children, requireAdmin = false }) => {
         if (!isMounted) return;
 
         if (res.data && res.data.success) {
-          const { approved, status, role } = res.data;
+          const { approved, status, role, adminSegment } = res.data;
 
           if (status === 'declined') {
             // User was declined
@@ -56,16 +56,18 @@ const ProtectedRoute = ({ children, requireAdmin = false }) => {
 
           // User is approved! Check admin requirement if needed
           if (requireAdmin) {
-            if (role !== 'admin') {
+            if (role !== 'admin' && !adminSegment) {
               console.warn('[Security Guard] Non-admin attempted to access protected admin area:', storedEmail);
               localStorage.removeItem('insightHub_adminAuth');
               navigate('/dashboard', { replace: true });
               return;
             }
-            localStorage.setItem('insightHub_adminAuth', 'true');
+            if (role === 'admin') localStorage.setItem('insightHub_adminAuth', 'true');
           }
 
           localStorage.setItem('userRole', role || 'user');
+          if (adminSegment) localStorage.setItem('adminSegment', adminSegment); // shows a section admin the Admin Portal button
+          else localStorage.removeItem('adminSegment');
           localStorage.setItem('userDesignation', res.data.user?.designation || ''); // lets the UI show Section Manager-only actions
           setIsAllowed(true);
         } else {

@@ -22,3 +22,13 @@ odd.tree.forEach(walk);
 assert.deepStrictEqual([...ids, ...odd.notSet.map(u => u.id)].sort(), ['a', 'b', 'c']);
 
 console.log('hierarchyTree: ok');
+
+// Government, Enterprise, SME columns in that order, and section admins who have no place in the reporting line listed apart
+const cols = buildHierarchy([
+  user('co', 'Chief Officer'), user('a-sme', 'GM', 'co'), user('b-ent', 'GM', 'co', { section: 'Enterprise Large' }), user('c-gov', 'GM', 'co', { section: 'Government' }),
+  user('govsa', 'Account Manager', null, { section: 'Government', sectionAdmin: true }),
+]);
+assert.deepStrictEqual(shape(cols.tree), [{ co: ['c-gov', 'b-ent', 'a-sme'] }]);
+assert.deepStrictEqual(cols.sectionAdmins.map(u => u.id), ['govsa']);
+assert.deepStrictEqual(cols.notSet, []);
+console.log('hierarchyTree columns: ok');

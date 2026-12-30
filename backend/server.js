@@ -12,6 +12,7 @@ const { extractText, chunkText } = require('./services/documentProcessor');
 const chromaService = require('./services/chromaService');
 const userService = require('./services/userService');
 const accessHistory = require('./services/accessHistoryService');
+const adminScope = require('./services/adminScope');
 const searchHistoryService = require('./services/searchHistoryService');
 const { normalizeLeadDataSources } = require('./services/leadSourceService');
 const { normalizeLeadContactNumbers } = require('./services/phoneNumberService');
@@ -1448,12 +1449,22 @@ const verifyAdminRequest = (req) => {
   return !!(verified.approved && verified.role === 'admin');
 };
 
+// Who may use the Admin Portal: an administrator (no limit, segment ''), or a section admin (their own business), or null
+const adminScopeOf = (req) => {
+  if (verifyAdminRequest(req)) return { segment: '' };
+  const segment = userService.adminSegment(userService.getUserByEmail(requesterOf(req)));
+  return segment ? { segment } : null;
+};
+
 // 3. Admin Pre-Authorizes / Invites User
 app.post('/api/admin/invite-user', async (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'invite', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
     const { email, name, company, section, subSection, designation, userType, rebmArea, serviceNumber, mobileNumber, role, invitedBy } = req.body;
 
     if (!email) {
@@ -1471,7 +1482,7 @@ app.post('/api/admin/invite-user', async (req, res) => {
       rebmArea,
       serviceNumber,
       mobileNumber,
-      role,
+      role: scope.segment ? 'user' : role, // a section admin cannot make administrators
       invitedBy: invitedBy || 'Administrator'
     }));
 
@@ -1734,10 +1745,12 @@ app.get('/api/auth/action/:action/:token', (req, res) => {
 // 5. Admin Portal: Get All Registered & Authorized Users
 app.get('/api/admin/users', (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
-    const users = userService.getAllUsers();
+    const all = userService.getAllUsers();
+    const users = scope.segment ? adminScope.usersFor(scope.segment, all) : all;
     res.json({
       success: true,
       count: users.length,
@@ -1752,10 +1765,11 @@ app.get('/api/admin/users', (req, res) => {
 // Admin Portal: who changed whose access, newest first
 app.get('/api/admin/access-history', (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
-    res.json({ success: true, entries: accessHistory.list() });
+    res.json({ success: true, entries: accessHistory.list(500, scope.segment) });
   } catch (err) {
     console.error('[Access History Error]', err);
     res.status(500).json({ success: false, error: err.message });
@@ -1765,9 +1779,12 @@ app.get('/api/admin/access-history', (req, res) => {
 // Admin Portal: set a user's section / sub-section (used in the reference number of the proposals they generate)
 app.post('/api/admin/user-profile', (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'profile', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
     const { userId, section, subSection } = req.body || {};
     const user = accessHistory.track(requesterOf(req), userId, () => userService.updateSectionProfile(userId, { section, subSection }));
     res.json({ success: true, user });
@@ -1779,9 +1796,12 @@ app.post('/api/admin/user-profile', (req, res) => {
 // Admin Portal: change a user's designation
 app.post('/api/admin/user-designation', (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'designation', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
     const { userId, designation } = req.body || {};
     const user = accessHistory.track(requesterOf(req), userId, () => userService.updateDesignation(userId, designation));
     res.json({ success: true, user });
@@ -1794,9 +1814,12 @@ app.post('/api/admin/user-designation', (req, res) => {
 // managerId: a Section Manager's id, 'none', or '' = automatic (same section and sub-section)
 app.post('/api/admin/user-manager', (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'manager', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
     const { userId, managerId } = req.body || {};
     accessHistory.track(requesterOf(req), userId, () => userService.setManager(userId, managerId));
     res.json({ success: true, user: userService.getAllUsers().find(u => u.id === userId) });
@@ -1809,11 +1832,28 @@ app.post('/api/admin/user-manager', (req, res) => {
 // extraAccess: [{ section, subSection }] - the whole list, [] removes all of it
 app.post('/api/admin/user-extra-access', (req, res) => {
   try {
+    const scope = adminScopeOf(req);
+    if (!scope) {
+      return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
+    }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'extraAccess', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
+    const { userId, extraAccess } = req.body || {};
+    accessHistory.track(requesterOf(req), userId, () => userService.setExtraAccess(userId, extraAccess));
+    res.json({ success: true, user: userService.getAllUsers().find(u => u.id === userId) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Only the main administrator appoints section admins
+app.post('/api/admin/user-section-admin', (req, res) => {
+  try {
     if (!verifyAdminRequest(req)) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
-    const { userId, extraAccess } = req.body || {};
-    accessHistory.track(requesterOf(req), userId, () => userService.setExtraAccess(userId, extraAccess));
+    const { userId, enabled } = req.body || {};
+    accessHistory.track(requesterOf(req), userId, () => userService.setSectionAdmin(userId, !!enabled));
     res.json({ success: true, user: userService.getAllUsers().find(u => u.id === userId) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -1823,9 +1863,12 @@ app.post('/api/admin/user-extra-access', (req, res) => {
 // 6. Admin Portal: User Action (Approve / Decline / Revoke from Admin Dashboard)
 app.post('/api/admin/user-action', async (req, res) => {
   try {
-    if (!verifyAdminRequest(req)) {
+    const scope = adminScopeOf(req);
+    if (!scope) {
       return res.status(403).json({ success: false, error: 'Access denied. Administrator privileges required.' });
     }
+    const refused = scope.segment ? adminScope.refusal(scope.segment, 'action', req.body) : '';
+    if (refused) return res.status(403).json({ success: false, error: refused });
     const { userId, action, reason } = req.body;
     const clientOrigin = req.headers.origin || APP_BASE_URL;
 
