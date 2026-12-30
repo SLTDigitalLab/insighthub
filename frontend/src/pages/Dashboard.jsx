@@ -491,10 +491,13 @@ const Dashboard = () => {
     userEmail === '020601@intranet.slt.com.lk' ||
     userEmail === 'lahirus@slt.com.lk';
 
+  // a section admin gets the Admin Portal (their own business) but none of the other admin screens
+  const usesAdminPortal = isAdmin || !!localStorage.getItem('adminSegment');
+
   const [adminPendingCount, setAdminPendingCount] = useState(0);
 
   useEffect(() => {
-    if (!isAdmin || !userEmail) return;
+    if (!usesAdminPortal || !userEmail) return;
     const checkPending = async () => {
       try {
         const res = await axios.get(`/api/admin/users?requesterEmail=${encodeURIComponent(userEmail)}`, {
@@ -511,7 +514,7 @@ const Dashboard = () => {
     checkPending();
     const interval = setInterval(checkPending, 20000);
     return () => clearInterval(interval);
-  }, [isAdmin, userEmail]);
+  }, [usesAdminPortal, userEmail]);
 
   useEffect(() => {
     if (activeAgent.id !== 'proposal' || proposalUser || !userEmail) return;
@@ -1261,7 +1264,7 @@ const Dashboard = () => {
             <ChevronRight size={15} color="#94a3b8" />
           </button>
 
-          {isAdmin && (
+          {usesAdminPortal && (
             <button
               onClick={() => navigate(adminPendingCount > 0 ? '/admin?tab=pending' : '/admin')}
               id="btn-admin-panel-sidebar"

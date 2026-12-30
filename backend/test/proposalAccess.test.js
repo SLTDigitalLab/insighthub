@@ -110,6 +110,82 @@ const ok = (name, fn) => Promise.resolve().then(fn).then(() => { passed += 1; co
     assert.strictEqual((await axios.delete(`${base}/saved/${p.am1.id}`, as('sm.cpn@slt.com.lk'))).status, 200);
   });
 
+  // ---- Extra access (view only): an admin lets one user also see another sub-section's proposals, e.g. to cover for someone ----
+  const made = (email, refNo, type = 'product') => storage.saveProposal({ refNo, companyName: refNo, fields: {}, user: { email, name: email }, proposalType: type });
+  invite('am.wps@slt.com.lk', { subSection: 'WPS' });
+  invite('am.wpe@slt.com.lk', { subSection: 'WPE' });
+  const smWpe = invite('sm.wpe@slt.com.lk', { subSection: 'WPE', designation: 'Section Manager' });
+  const amCover = invite('am.cover@slt.com.lk', { subSection: 'WPE' });
+  const w = {
+    wps: made('am.wps@slt.com.lk', 'SLTM-SME-WPS-11111111'),
+    wpsSol: made('am.wps@slt.com.lk', 'SLTM-SME-WPS-SP22222222', 'solution'),
+    wpsPs: made('am.wps@slt.com.lk', 'SLTM-SME-WPS-33333333', 'productSolution'),
+    old: made('left.the.company@slt.com.lk', 'SLTM-REBM-WPS-44444444'), // made before REBM was renamed, owner gone
+    bare: made('am.wps@slt.com.lk', 'SLTM-'), // no section in the reference: the owner's section counts
+    wpe: made('am.wpe@slt.com.lk', 'SLTM-SME-WPE-55555555'),
+    other: made('am1@slt.com.lk', 'SLTM-GOVERNMENT-WPS-66666666'), // same sub-section name, another section
+  };
+  const wpsRefs = [w.wps, w.wpsSol, w.wpsPs, w.old, w.bare].map(x => x.refNo).sort();
+  const before = await listOf('sm.wpe@slt.com.lk');
+
+  await ok('no extra access: a manager does not see the other sub-section', async () => {
+    assert.deepStrictEqual(before, [w.wpe.refNo]);
+  });
+  await ok('extra access shows that sub-section as well, and nothing else', async () => {
+    userService.setExtraAccess(smWpe.id, [{ section: 'SME', subSection: 'wps' }]);
+    assert.deepStrictEqual(await listOf('sm.wpe@slt.com.lk'), [...before, ...wpsRefs].sort());
+  });
+  await ok('extra access works for an account manager too', async () => {
+    userService.setExtraAccess(amCover.id, [{ section: 'SME', subSection: 'WPS' }]);
+    assert.deepStrictEqual(await listOf('am.cover@slt.com.lk'), wpsRefs);
+  });
+  await ok('the list marks what is view only', async () => {
+    const r = await axios.get(`${base}/saved`, as('sm.wpe@slt.com.lk'));
+    const flags = Object.fromEntries(r.data.proposals.map(x => [x.refNo, !!x.viewOnly]));
+    assert.strictEqual(flags[w.wpe.refNo], false, 'own team');
+    assert.strictEqual(flags[w.wps.refNo], true, 'covered');
+    const admin = await axios.get(`${base}/saved`, as('dineshpi@slt.com.lk'));
+    assert.ok(admin.data.proposals.every(x => !x.viewOnly));
+  });
+  await ok('extra access can open the proposal (all three types) and is told it is view only', async () => {
+    const sm = as('sm.wpe@slt.com.lk');
+    assert.strictEqual((await axios.get(`${base}/${w.wps.id}/history`, sm)).status, 200);
+    assert.notStrictEqual((await axios.get(`${base}/solution/${w.wpsSol.id}`, sm)).status, 403);
+    assert.notStrictEqual((await axios.get(`${base}/product-solution/${w.wpsPs.id}`, sm)).status, 403);
+  });
+  await ok('extra access changes nothing: status, documents, edit, regenerate, delete are all refused', async () => {
+    const sm = as('sm.wpe@slt.com.lk');
+    const snapshot = JSON.stringify([w.wps, w.wpsSol, w.wpsPs].map(x => storage.getProposalById(x.id)));
+    const tries = {
+      status: await axios.post(`${base}/${w.wps.id}/status`, { status: 'Sent' }, sm),
+      documents: await axios.post(`${base}/${w.wps.id}/history/x/documents/po`, {}, sm),
+      fields: await axios.put(`${base}/${w.wps.id}/fields`, { fields: { companyName: 'x' } }, sm),
+      solutionSave: await axios.put(`${base}/solution/${w.wpsSol.id}/fields`, { fields: {} }, sm),
+      solutionRegenerate: await axios.post(`${base}/solution/${w.wpsSol.id}/regenerate`, {}, sm),
+      psSave: await axios.put(`${base}/product-solution/${w.wpsPs.id}/fields`, { fields: {} }, sm),
+      psRegenerate: await axios.post(`${base}/product-solution/${w.wpsPs.id}/regenerate`, {}, sm),
+      delete: await axios.delete(`${base}/saved/${w.wps.id}`, sm),
+    };
+    Object.entries(tries).forEach(([name, r]) => assert.strictEqual(r.status, 403, `${name}: ${r.status} ${JSON.stringify(r.data)}`));
+    assert.strictEqual(JSON.stringify([w.wps, w.wpsSol, w.wpsPs].map(x => storage.getProposalById(x.id))), snapshot, 'unchanged');
+  });
+  await ok('Analytics and the report include the covered proposals', async () => {
+    const r = await axios.get(`${base}/stats`, as('am.cover@slt.com.lk'));
+    assert.strictEqual(r.data.totals.generated, wpsRefs.length);
+  });
+  await ok('removing the extra access takes it away again', async () => {
+    userService.setExtraAccess(smWpe.id, []);
+    assert.deepStrictEqual(await listOf('sm.wpe@slt.com.lk'), before);
+    assert.strictEqual((await axios.get(`${base}/${w.wps.id}/history`, as('sm.wpe@slt.com.lk'))).status, 403);
+  });
+  await ok('extra access is validated and duplicates are dropped', async () => {
+    assert.throws(() => userService.setExtraAccess(smWpe.id, [{ section: 'Nope', subSection: 'WPS' }]), /section/i);
+    assert.throws(() => userService.setExtraAccess(smWpe.id, [{ section: 'SME', subSection: '' }]), /sub-section/i);
+    assert.throws(() => userService.setExtraAccess('missing', []), /not found/i);
+    const u = userService.setExtraAccess(smWpe.id, [{ section: 'SME', subSection: 'WPS' }, { section: 'SME', subSection: 'wps ' }]);
+    assert.deepStrictEqual(u.extraAccess, [{ section: 'SME', subSection: 'WPS' }]);
+  });
+
   server.close();
   console.log(`\n${passed} passed`);
   setTimeout(() => process.exit(process.exitCode || 0), 200);

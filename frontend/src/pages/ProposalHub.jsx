@@ -908,7 +908,7 @@ export default function ProposalHub() {
                               {exportingId === `${item.id}-pdf` ? <RefreshCw size={12} className="spin" /> : <Download size={12} />} PDF
                             </button>
 
-                            {canDelete && (
+                            {canDelete && !item.viewOnly && (
                               <button
                                 onClick={() => handleDeleteProposal(item.id, item.refNo)}
                                 title="Delete Proposal"

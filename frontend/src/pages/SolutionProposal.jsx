@@ -325,7 +325,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
           if (cancelled) return;
           const sol = d.proposal.solution || {};
           setLogoPlace(d.logoPlace !== false); setLogoField(d.logoField || ''); setDiagramPlace(d.diagramPlace || null);
-          showEdit(d.proposal, d.schema, sol.missing, sol.warnings, sol.userMissing);
+          showEdit({ ...d.proposal, viewOnly: d.viewOnly }, d.schema, sol.missing, sol.warnings, sol.userMissing);
         } else {
           const t = await flow.api.getTemplate(userEmail);
           if (cancelled) return;
@@ -405,7 +405,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const doExport = async (format) => {
     setBusy(true); setNotice({ ok: true, text: `Preparing ${format.toUpperCase()}...` });
     try {
-      if (!isEditableStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
+      if (proposal.viewOnly || !isEditableStatus(proposal.status)) { // view-only: nothing is saved; the file is the current step's document
         const { blob, fileName } = await downloadProposalStepFile(proposal.id, format, undefined, userEmail);
         saveBlob(blob, fileName);
         setNotice({ ok: true, text: `${format.toUpperCase()} downloaded.` });
@@ -565,10 +565,10 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
       <SolutionDiagramField diagram={diagramOf(fields)} place={!!diagramPlace}
         onChange={url => { setFields(prev => ({ ...prev, __meta: { ...(prev.__meta || {}), solutionDiagram: url } })); setDirty(true); }} />
     );
-    const viewOnly = !isEditableStatus(proposal.status); // only Draft / Revised can be edited; the rest is opened from the archive with View
+    const viewOnly = proposal.viewOnly || !isEditableStatus(proposal.status); // only Draft / Revised can be edited (never with extra access); the rest is opened with View
     body = (
       <div>
-        {viewOnly && <ViewOnlyBanner status={proposal.status} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.id)}`)} />}
+        {viewOnly && <ViewOnlyBanner status={proposal.status} shared={proposal.viewOnly} onBack={() => navigate(`/proposals/product?tab=archive&expand=${encodeURIComponent(proposal.id)}`)} />}
         {/* Narrow screens: switch between the form and the preview, as on the product screen */}
         <div className="proposal-mobile-tab-toggle">
           {[['editor', 'Edit Form'], ['preview', 'Live Preview']].map(([k, text]) => (
