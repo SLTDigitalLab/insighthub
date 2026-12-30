@@ -21,6 +21,7 @@ import { formatMoney } from '../utils/formatMoney';
 import { fileRef, proposalFileName } from '../utils/fileNames';
 import { isEditableStatus, wordBlockedFor } from '../utils/proposalSteps';
 import ViewOnlyBanner from '../components/ViewOnlyBanner';
+import PriceInsight from '../components/PriceInsight';
 
 // What differs between the Solution page and the Product + Solution page: the API it talks to, a few words, and who may use it.
 const DEFAULT_FLOW = {
@@ -239,6 +240,7 @@ function LoopTable({ tag, rows, path, prefix, onChange, warn }) {
 export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null, onStartOver = null, embedded = false }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const priceInsightMode = !embedded && searchParams.get('tab') === 'priceInsight';
   // ?ref= is optional: anything that is not a plain reference / id (e.g. "PR:") is ignored, never an error
   const rawRef = (searchParams.get('ref') || '').trim();
   const refParam = /^[A-Za-z0-9._-]{1,100}$/.test(rawRef) && !rawRef.includes('..') ? rawRef : '';
@@ -410,7 +412,7 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   const startOver = () => (onStartOver ? onStartOver() : backToUpload()); // the Product + Solution page starts again at its product step
 
   // ---- views ----
-  const header = <ProposalHubHeader activeTab="generator" type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} showGenerate showTemplate={isAdmin} showAnalytics={isAdmin} />;
+  const header = <ProposalHubHeader activeTab={priceInsightMode ? 'priceInsight' : 'generator'} type={flow.templateType} typeLabel={flow.subtitle} generatePath={flow.generatePath} priceInsightPath="/proposals/solution?tab=priceInsight" showGenerate showTemplate={isAdmin} showAnalytics={isAdmin} showPriceInsight />;
 
   const errorBox = error && (
     <div style={{ marginBottom: 16, padding: '12px 14px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, color: '#991b1b', fontSize: '0.87rem', display: 'flex', gap: 8 }}>
@@ -607,6 +609,15 @@ export default function SolutionProposal({ flow = DEFAULT_FLOW, selection = null
   }
 
   if (embedded) return <div>{body}</div>; // the Product + Solution page draws its own header and frame
+
+  if (priceInsightMode) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column', color: '#0f172a', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>
+        {header}
+        <main style={{ flex: 1, padding: '28px 24px', width: '100%', boxSizing: 'border-box' }}><PriceInsight /></main>
+      </div>
+    );
+  }
 
   return (
     <div style={{ minHeight: '100vh', background: '#f8fafc', display: 'flex', flexDirection: 'column', color: '#0f172a', fontFamily: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif' }}>

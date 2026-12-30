@@ -24,6 +24,9 @@ app.use(monitoring.middleware);
 monitoring.mountRoutes(app);
 const PORT = process.env.PORT || 5005;
 const N8N_BASE_URL = process.env.N8N_WEBHOOK_BASE || 'https://sltrnddigitallab.app.n8n.cloud/webhook';
+const N8N_API_BASE_URL = process.env.N8N_API_BASE || N8N_BASE_URL.replace(/\/webhook\/?$/, '/api/v1');
+const N8N_API_KEY = process.env.N8N_API_KEY || '';
+const PRICE_INSIGHT_DATA_TABLE_ID = process.env.N8N_PRICE_INSIGHT_DATA_TABLE_ID || 'mkcK95YVkSW8RCEZ';
 const ADMIN_EMAILS = [
   'dineshpi@slt.com.lk',
   '020601@intranet.slt.com.lk',
@@ -53,6 +56,97 @@ app.get('/api/health', (req, res) => {
 });
 app.get('/health', (req, res) => {
   res.json({ status: 'ok', message: 'InsightHub Backend & Vector Gateway is running.' });
+});
+
+// Price Insight uses the n8n workflow's asynchronous job response and data table.
+// Keep the n8n API key on the backend; the browser only receives the job status/result.
+const parsePriceInsightPayload = data => {
+  if (Array.isArray(data) && data.length === 1) return parsePriceInsightPayload(data[0]);
+  if (typeof data === 'string') {
+    try { return JSON.parse(data); } catch { return data; }
+  }
+  if (data && typeof data === 'object' && data.result && typeof data.result === 'string') {
+    try { return { ...data, result: JSON.parse(data.result) }; } catch { return data; }
+  }
+  return data;
+};
+
+const getPriceInsightRows = async () => {
+  if (!N8N_API_KEY) {
+    const error = new Error('Price insight status is not configured. Set N8N_API_KEY on the backend.');
+    error.status = 503;
+    throw error;
+  }
+
+  const response = await axios.get(
+    `${N8N_API_BASE_URL}/data-tables/${PRICE_INSIGHT_DATA_TABLE_ID}/rows`,
+    {
+      headers: { 'X-N8N-API-KEY': N8N_API_KEY },
+      params: { limit: 100 },
+      timeout: 30000
+    }
+  );
+
+  const rows = response.data?.data ?? response.data;
+  return Array.isArray(rows) ? rows : [];
+};
+
+app.post('/api/price-insight', async (req, res) => {
+  try {
+    const response = await axios.post(
+      `${N8N_BASE_URL}/Price-insight`,
+      req.body,
+      { headers: { 'Content-Type': 'application/json' }, timeout: 30000 }
+    );
+    const payload = parsePriceInsightPayload(response.data);
+
+    if (!payload?.jobId) {
+      return res.status(502).json({ success: false, error: 'Price insight workflow did not return a job ID.' });
+    }
+
+    return res.status(202).json({
+      success: true,
+      status: payload.status || 'processing',
+      jobId: payload.jobId,
+      requestId: payload.requestId || req.body?.requestId,
+      message: payload.message
+    });
+  } catch (err) {
+    console.error('[Price Insight Proxy Error]', err.message);
+    return res.status(err.response?.status || 502).json({
+      success: false,
+      error: err.response?.data?.error || err.message || 'Unable to start price insight analysis.'
+    });
+  }
+});
+
+app.get('/api/price-insight/:jobId', async (req, res) => {
+  try {
+    const rows = await getPriceInsightRows();
+    const row = rows.find(item => String(item.jobId) === String(req.params.jobId));
+
+    if (!row) {
+      return res.json({ success: true, jobId: req.params.jobId, status: 'processing' });
+    }
+
+    if (row.status === 'failed') {
+      return res.json({ success: false, jobId: req.params.jobId, status: 'failed', error: row.error || 'Price insight analysis failed.' });
+    }
+
+    if (row.status !== 'completed' || !row.result) {
+      return res.json({ success: true, jobId: req.params.jobId, status: row.status || 'processing' });
+    }
+
+    const result = parsePriceInsightPayload(row.result);
+    return res.json({ ...result, jobId: req.params.jobId, status: 'completed' });
+  } catch (err) {
+    console.error('[Price Insight Status Error]', err.message);
+    return res.status(err.status || err.response?.status || 502).json({
+      success: false,
+      jobId: req.params.jobId,
+      error: err.response?.data?.error || err.message || 'Unable to read price insight status.'
+    });
+  }
 });
 
 // Multer Storage Configuration

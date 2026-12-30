@@ -14,6 +14,7 @@ export const WEBHOOK_URLS = {
   email:                 `${N8N_BASE_URL}/send-results-email`,
   improve:               `${N8N_BASE_URL}/help-improve-service`,
   localKnowledgeSync:    `${N8N_BASE_URL}/local-knowledge-sync`,
+  priceInsight:          `${N8N_BASE_URL}/Price-insight`,
 };
 
 export const BACKEND_ENDPOINTS = {
@@ -27,6 +28,7 @@ export const BACKEND_ENDPOINTS = {
   targetLeadSearch:   `${LOCAL_BACKEND_URL}/target-lead-search`,
   customerResearch:   `${LOCAL_BACKEND_URL}/customer-research`,
   helpImproveService: `${LOCAL_BACKEND_URL}/help-improve-service`,
+  priceInsight:      `${LOCAL_BACKEND_URL}/price-insight`,
   allSearchResults:   `${LOCAL_BACKEND_URL}/all-search-results`,
   health:             `${LOCAL_BACKEND_URL}/health`,
 };

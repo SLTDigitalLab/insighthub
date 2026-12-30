@@ -25,9 +25,9 @@ const statusOf = p => currentStatusOf(p); // one shared helper decides the curre
 export default function ProposalHub() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics'
+  const activeTabParam = searchParams.get('tab') || 'generator'; // 'generator' | 'template' | 'archive' | 'analytics' | 'priceInsight'
   // Analytics is for admins only (the server refuses its numbers to anyone else)
-  const [activeTab, setActiveTab] = useState(activeTabParam === 'analytics' && !isProposalAdmin() ? 'generator' : activeTabParam);
+  const [activeTab, setActiveTab] = useState(['analytics', 'priceInsight'].includes(activeTabParam) && !isProposalAdmin() ? 'generator' : (activeTabParam === 'priceInsight' ? 'generator' : activeTabParam));
   // Opened from the Proposal Hub's "Search Generated Proposals" button: show only the archive tab in the header
   const [archiveOnly] = useState(searchParams.get('only') === 'archive');
 
@@ -82,7 +82,7 @@ export default function ProposalHub() {
     const adminEmails = ['dineshpi@slt.com.lk', '020601@intranet.slt.com.lk', 'lahirus@slt.com.lk'];
     const adminRole = localStorage.getItem('userRole') === 'admin' || adminEmails.includes(email);
     setIsAdmin(adminRole);
-    if (!adminRole && activeTab === 'template') handleTabChange('generator'); // template upload is admin-only
+    if (!adminRole && ['template', 'analytics'].includes(activeTab)) handleTabChange('generator'); // admin-only tabs
     // Delete is for admins and Section Managers only (Account Managers do not see it)
     setCanDelete(adminRole || /section\s*manager/i.test(localStorage.getItem('userDesignation') || ''));
 

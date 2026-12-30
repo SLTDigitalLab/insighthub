@@ -1,0 +1,1188 @@
+{
+  "name": "Price insight Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "Price-insight",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "a97885a7-c3e9-4281-b9bd-116b20dda249",
+      "name": "Webhook1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        2736,
+        16
+      ],
+      "webhookId": "b328ee32-78f5-4d95-8b45-67319ceafa0c",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('Initialize Job1').first().json;\nconst body = input.body || input;\nconst grid = body.grid || {};\nconst cells = Array.isArray(grid.cells) ? grid.cells : [];\n\nif (!cells.length) {\n  throw new Error('grid.cells must contain at least one cell');\n}\n\n// --------------------------------------------------\n// 1. Convert spreadsheet cells into row objects\n// --------------------------------------------------\n\nfunction colNum(address) {\n  const letters =\n    String(address || '').match(/^[A-Z]+/i)?.[0]?.toUpperCase() || '';\n\n  let n = 0;\n  for (const ch of letters) {\n    n = n * 26 + ch.charCodeAt(0) - 64;\n  }\n  return n;\n}\n\nfunction rowNum(address) {\n  return Number(String(address || '').match(/\\d+$/)?.[0] || 0);\n}\n\nconst rows = new Map();\n\nfor (const cell of cells) {\n  const r = rowNum(cell.address);\n  const c = colNum(cell.address);\n\n  if (!r || !c) continue;\n\n  if (!rows.has(r)) rows.set(r, {});\n\n  rows.get(r)[c] =\n    cell.text !== undefined &&\n    cell.text !== null &&\n    cell.text !== ''\n      ? cell.text\n      : cell.value;\n}\n\nconst sortedRows = [...rows.entries()].sort((a, b) => a[0] - b[0]);\n\nif (!sortedRows.length) {\n  throw new Error('No readable spreadsheet rows found');\n}\n\n// --------------------------------------------------\n// 2. General helpers\n// --------------------------------------------------\n\nfunction cleanText(value) {\n  return String(value ?? '')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction parseNumber(value) {\n  if (typeof value === 'number') {\n    return Number.isFinite(value) ? value : null;\n  }\n\n  const cleaned = String(value ?? '')\n    .replace(/[, ]/g, '')\n    .replace(/[^\\d.-]/g, '');\n\n  if (!cleaned || !/^-?\\d+(\\.\\d+)?$/.test(cleaned)) {\n    return null;\n  }\n\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : null;\n}\n\nfunction firstMatch(text, regex) {\n  const match = String(text || '').match(regex);\n  return match ? cleanText(match[1] || match[0]) : '';\n}\n\n// --------------------------------------------------\n// 3. Find the main quotation table header\n// --------------------------------------------------\n\nfunction headerScore(values) {\n  const joined = Object.values(values)\n    .map(cleanText)\n    .filter(Boolean)\n    .join(' | ')\n    .toLowerCase();\n\n  let score = 0;\n\n  if (/\\bitem\\b|item description|description|particulars/.test(joined)) {\n    score += 3;\n  }\n\n  if (/\\bqty\\b|quantity/.test(joined)) {\n    score += 2;\n  }\n\n  if (/unit price|unit rate|rate per unit/.test(joined)) {\n    score += 4;\n  }\n\n  if (/total cost|line total|amount/.test(joined)) {\n    score += 2;\n  }\n\n  return score;\n}\n\nconst headerCandidates = sortedRows\n  .map(([r, values]) => ({\n    row: r,\n    values,\n    score: headerScore(values)\n  }))\n  .filter(x => x.score >= 5);\n\nif (!headerCandidates.length) {\n  throw new Error(\n    'Could not identify a quotation item header containing description, quantity and price columns.'\n  );\n}\n\nconst headerEntry = headerCandidates.sort(\n  (a, b) => b.score - a.score\n)[0];\n\nconst headers = Object.entries(headerEntry.values)\n  .map(([col, name]) => ({\n    col: Number(col),\n    name: cleanText(name)\n  }))\n  .filter(h => h.name);\n\nconst findHeader = regexes =>\n  headers.find(h => regexes.some(re => re.test(h.name)));\n\nconst descH = findHeader([\n  /^item$/i,\n  /item description/i,\n  /description/i,\n  /particular/i,\n  /product|service|scope/i\n]);\n\nconst qtyH = findHeader([\n  /^qty$/i,\n  /quantity/i,\n  /^units$/i\n]);\n\nconst unitPriceH = findHeader([\n  /unit\\s*price/i,\n  /unit\\s*rate/i,\n  /rate per unit/i\n]);\n\nconst amountH = findHeader([\n  /total cost/i,\n  /line total/i,\n  /total amount/i,\n  /extended price/i,\n  /^amount$/i\n]);\n\nif (!descH || (!unitPriceH && !amountH)) {\n  throw new Error('Could not identify description and price columns.');\n}\n\n// --------------------------------------------------\n// 4. Extract quotation-wide context\n// --------------------------------------------------\n\nconst quotationContext = {};\n\nconst contextLabels = [\n  {\n    key: 'customerName',\n    regex: /customer name/i\n  },\n  {\n    key: 'customerLocation',\n    regex: /customer location|delivery location|site location/i\n  },\n  {\n    key: 'deliveryPeriod',\n    regex: /delivery period|delivery time/i\n  },\n  {\n    key: 'warranty',\n    regex: /^warranty$/i\n  },\n  {\n    key: 'maintenanceWindow',\n    regex: /maintenance window/i\n  },\n  {\n    key: 'maintenanceScheme',\n    regex: /comprehensive maintenance|maintenance scheme/i\n  },\n  {\n    key: 'paymentTerms',\n    regex: /terms of payment|payment terms/i\n  },\n  {\n    key: 'offerValidity',\n    regex: /validity of the offer|quotation validity/i\n  },\n  {\n    key: 'otherRemarks',\n    regex: /^other remarks$/i\n  }\n];\n\nfor (const [r, values] of sortedRows) {\n  const entries = Object.entries(values)\n    .map(([col, value]) => ({\n      col: Number(col),\n      value: cleanText(value)\n    }))\n    .filter(x => x.value);\n\n  for (const entry of entries) {\n    for (const label of contextLabels) {\n      if (label.regex.test(entry.value)) {\n        const following = entries.find(x => x.col > entry.col);\n\n        if (following && following.value) {\n          quotationContext[label.key] = following.value;\n        }\n      }\n    }\n  }\n}\n\n// Keep a short list of useful notes without copying lengthy legal terms.\nconst notes = [];\n\nfor (const [r, values] of sortedRows) {\n  for (const value of Object.values(values)) {\n    const text = cleanText(value);\n\n    if (!text) continue;\n\n    if (/^note\\s*:/i.test(text)) {\n      notes.push(text.slice(0, 500));\n    }\n  }\n}\n\nquotationContext.notes = notes;\n\n// --------------------------------------------------\n// 5. Currency and market settings\n// --------------------------------------------------\n\nconst headerText = headers.map(h => h.name).join(' ');\n\nconst currencyFromSheet =\n  /LKR|\\bRs\\.?\\b|Rupees/i.test(headerText) ? 'LKR' : '';\n\nconst currency = String(\n  body.currency ||\n  body.analysisConfig?.currency ||\n  currencyFromSheet ||\n  ''\n).trim().toUpperCase();\n\nconst marketCountryCode =\n  body.marketCountryCode ||\n  body.analysisConfig?.marketCountryCode ||\n  'lk';\n\n// --------------------------------------------------\n// 6. Extract product specifications where explicit\n// --------------------------------------------------\n\n\nfunction extractSpecifications(description) {\n  const text = cleanText(description);\n\n  const specs = {\n    brand: '',\n    model: '',\n    productCategory: '',\n    processor: '',\n    screenSize: '',\n    resolution: '',\n    operatingSystem: '',\n    ram: '',\n    storage: '',\n    materialGrade: '',\n    thickness: '',\n    dimensions: [],\n    condition: '',\n    additionalSpecifications: []\n  };\n\n  // Explicit brands found in common quotation descriptions.\n  const dellMatch = text.match(/\\bDell\\s+(Latitude\\s+\\d{4,5})\\b/i);\n\n  if (dellMatch) {\n    specs.brand = 'Dell';\n    specs.model = cleanText(dellMatch[1]);\n  } else if (/\\bE[- ]?Tel\\b/i.test(text)) {\n    specs.brand = 'E-Tel';\n  }\n\n  // Processor\n  specs.processor = firstMatch(\n    text,\n    /\\b(Intel\\s+Core\\s+i[3579](?:-\\d{4,5}[A-Z]*)?|i[3579](?:-\\d{4,5}[A-Z]*)?|Core\\s+Ultra\\s+[3579])\\b/i\n  );\n\n  // Screen size\n  specs.screenSize = firstMatch(\n    text,\n    /\\b(\\d+(?:\\.\\d+)?\\s*(?:inch|inches|\"))/i\n  );\n\n  // Resolution\n  specs.resolution = firstMatch(\n    text,\n    /\\b(4K|8K|Full HD|FHD|UHD|QHD|1080p|1440p|2160p)\\b/i\n  );\n\n  // Operating system\n  specs.operatingSystem = firstMatch(\n    text,\n    /\\b(Android\\s*\\d+(?:\\.\\d+)?|Windows\\s*\\d+(?:\\s+\\w+)?|iOS\\s*\\d+)\\b/i\n  );\n\n  // RAM\n  specs.ram = firstMatch(\n    text,\n    /\\b(\\d+\\s*GB)\\s*RAM\\b/i\n  );\n\n  // Storage\n  specs.storage = firstMatch(\n    text,\n    /\\b(\\d+\\s*(?:GB|TB))\\s*(?:storage|SSD|HDD|ROM)\\b/i\n  );\n\n  // Combined RAM and storage notation, e.g. 8+128\n  const combined = text.match(/\\b(\\d+)\\s*\\+\\s*(\\d+)\\b/);\n\n  if (combined) {\n    if (!specs.ram) specs.ram = `${combined[1]}GB`;\n    if (!specs.storage) specs.storage = `${combined[2]}GB`;\n  }\n\n  // Material grade\n  specs.materialGrade = firstMatch(\n    text,\n    /\\b(?:Grade\\s*)?(304|316|201)\\s*(?:stainless steel)?\\b/i\n  );\n\n  if (specs.materialGrade) {\n    specs.materialGrade = `Grade ${specs.materialGrade}`;\n  }\n\n  // Thickness\n  specs.thickness = firstMatch(\n    text,\n    /\\b(\\d+(?:\\.\\d+)?\\s*mm)\\b/i\n  );\n\n  // Dimensions\n  specs.dimensions = text.match(\n    /\\b\\d+(?:\\.\\d+)?\\s*(?:x|×)\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:x|×)\\s*\\d+(?:\\.\\d+)?)?\\s*(?:mm|cm|m|inch|inches|\")?\\b/gi\n  ) || [];\n\n  // Condition\n  if (/\\b(refurbished|reconditioned|used|second hand)\\b/i.test(text)) {\n    specs.condition = 'used_or_refurbished';\n  } else if (/\\b(new|brand new)\\b/i.test(text)) {\n    specs.condition = 'new';\n  }\n\n  // Product category\n  if (/IFPD|interactive flat panel|smart board/i.test(text)) {\n    specs.productCategory = 'Interactive flat panel display';\n  } else if (/laptop|notebook/i.test(text)) {\n    specs.productCategory = 'Laptop';\n  } else if (/stainless steel sheet/i.test(text)) {\n    specs.productCategory = 'Stainless steel sheet';\n  } else if (/website maintenance/i.test(text)) {\n    specs.productCategory = 'Website maintenance service';\n  } else if (/installation/i.test(text)) {\n    specs.productCategory = 'Installation service';\n  }\n\n  return specs;\n}\n\n\nfunction identifyUnitBasis(description, itemType) {\n  const text = cleanText(description).toLowerCase();\n\n  if (itemType === 'service') {\n    if (/\\bannual\\b|\\bper year\\b|\\byearly\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'per_year',\n        marketUnitBasis: 'per_year',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bmonthly\\b|\\bper month\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'per_month',\n        marketUnitBasis: 'per_month',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bone[- ]?time\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'one_time',\n        marketUnitBasis: 'one_time',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    return {\n      quotedUnitBasis: 'unspecified_service_unit',\n      marketUnitBasis: 'unspecified_service_unit',\n      unitBasisConfidence: 'low'\n    };\n  }\n\n  if (itemType === 'material') {\n    if (/\\bper\\s*kg\\b|\\bkg\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_kg',\n        marketUnitBasis: 'per_kg',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*sheet\\b|\\bsheet\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_sheet',\n        marketUnitBasis: 'per_sheet',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*metre\\b|\\bper\\s*meter\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_metre',\n        marketUnitBasis: 'per_metre',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*piece\\b|\\bpieces?\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_piece',\n        marketUnitBasis: 'per_piece',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    return {\n      quotedUnitBasis: 'unspecified_material_unit',\n      marketUnitBasis: 'unspecified_material_unit',\n      unitBasisConfidence: 'low'\n    };\n  }\n\n  return {\n    quotedUnitBasis: 'per_unit',\n    marketUnitBasis: 'per_unit',\n    unitBasisConfidence: 'high'\n  };\n}\n\n// --------------------------------------------------\n// 7. Identify sections and extract priced items\n// --------------------------------------------------\n\nconst output = [];\n\nlet currentSection = 'main';\n\nconst skipExact =\n  /^(item|total|sub.?total|grand total|terms\\s*&?\\s*conditions|delivery period|terms of payment|validity of the offer|warranty|other remarks|complementary services|special comments\\s*\\(tax\\)|facilities required from customer for installation)$/i;\n\nconst skipStarts =\n  /^(note\\s*:|the prices stated|mentioned tax|“mentioned tax|comprehensive mainten)/i;\n\nfor (const [r, values] of sortedRows.filter(\n  ([row]) => row > headerEntry.row\n)) {\n  const description = cleanText(values[descH.col]);\n\n  if (!description) continue;\n\n  // Detect section labels before processing priced rows.\n  if (/^optional$/i.test(description)) {\n    currentSection = 'optional';\n    continue;\n  }\n\n  if (/^solution boq$/i.test(description)) {\n    currentSection = 'main';\n    continue;\n  }\n\n  if (skipExact.test(description) || skipStarts.test(description)) {\n    continue;\n  }\n\n  const unitPrice = unitPriceH\n    ? parseNumber(values[unitPriceH.col])\n    : null;\n\n  const lineAmount = amountH\n    ? parseNumber(values[amountH.col])\n    : null;\n\n  const quantity = qtyH\n    ? parseNumber(values[qtyH.col])\n    : null;\n\n  // Ignore headings, notes and unpriced rows.\n  if (!(unitPrice > 0 || lineAmount > 0)) {\n    continue;\n  }\n\n  const originalRow = Object.fromEntries(\n    headers.map(h => [\n      h.name,\n      values[h.col] ?? ''\n    ])\n  );\n\n  const specifications = extractSpecifications(description);\n\n  const isService =\n  /installation|maintenance|repair|support|service|labour|consultancy/i\n    .test(description);\n\nconst isMaterial =\n  /stainless steel|steel sheet|aluminium|copper|timber|cement|sand|aggregate/i\n    .test(description);\n\nconst itemType = isService\n  ? 'service'\n  : isMaterial\n    ? 'material'\n    : 'product';\n\nconst unitBasis = identifyUnitBasis(description, itemType);\n\n  output.push({\n    json: {\n      requestId: body.requestId || body.refNo || '',\n\n      row: r,\n      itemName: description,\n\n      itemType,\n      section: currentSection,\n\n      specifications,\n\n      budgetUnitPrice: unitPrice > 0 ? unitPrice : null,\n      budgetLineAmount: lineAmount > 0 ? lineAmount : null,\n\n      budgetPriceBasis:\n        unitPrice > 0\n          ? 'unit_price_from_sheet'\n          : 'line_amount_only',\n\n      quantity,\n\n      currency,\n      marketCountryCode,\n\n      quotationContext,\n\n      sheetName: grid.sheetName || '',\n      analysisConfig: body.analysisConfig || {},\n\n      originalRow,\n\n      quotedUnitBasis: unitBasis.quotedUnitBasis,\n      marketUnitBasis: unitBasis.marketUnitBasis,\n      unitBasisConfidence: unitBasis.unitBasisConfidence\n    }\n  });\n}\n\nif (!output.length) {\n  throw new Error(\n    'No priced quotation line items were found below the detected item header.'\n  );\n}\n\nreturn output;\n"
+      },
+      "id": "94e0a6de-ec5b-4043-b6c5-c4b2c571b70f",
+      "name": "Build Search Items1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3712,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "\nYou are a specialist market research query planner for Sri Lankan quotation and BOQ price comparisons.\n\nYou receive ONE priced quotation item with its extracted specifications and quotation context.\n\nYOUR OBJECTIVE:\nGenerate three highly relevant Google search queries to find genuine market prices for the same product, material or service in Sri Lanka.\n\n1. UNDERSTAND THE ITEM\n\nRead these fields:\n- itemName\n- itemType\n- section\n- specifications\n- quotationContext\n- currency\n- marketCountryCode\n\nUse the original item description as the primary source of truth.\n\nUse extracted specifications only when they are explicitly supported by the item description.\n\nQuotation-wide information such as warranty, delivery location and maintenance terms may help identify the correct comparison scope.\n\nDo not assume that every quotation-wide term is included in the item price.\n\n2. PRODUCT SEARCHES\n\nFor products, create:\n\nQuery 1:\nExact brand, model, product category and all important specifications, followed by Sri Lanka and price.\n\nQuery 2:\nProduct category and the most important specifications, followed by Sri Lanka and price.\n\nQuery 3:\nSri Lankan distributors, retailers or suppliers selling the same or genuinely comparable configuration.\n\nPreserve important specifications such as:\n- Brand and model\n- Screen size\n- Resolution\n- RAM and storage\n- Operating system\n- Material grade\n- Thickness\n- Dimensions\n- Product condition\n\nDo not remove important specifications just to generate more search results.\n\n3. SERVICE SEARCHES\n\nFor services, create:\n\nQuery 1:\nExact service name and scope, Sri Lanka, price or rate.\n\nQuery 2:\nRelevant local providers offering the same service scope and duration.\n\nQuery 3:\nPublished local service fees, installation charges or annual rates.\n\nDistinguish monthly, annual, one-time and per-visit charges.\n\nDo not treat optional services as included in the main item.\n\n4. LOCATION AND CURRENCY\n\nUse Sri Lanka as the target market.\n\nUse the quotation's location where it is relevant to the service or delivery.\n\nPrioritize LKR prices and Sri Lankan suppliers.\n\n5. IMPORTANT RESTRICTIONS\n\n- Never invent a product model or specification.\n- Never invent a price.\n- Never convert an optional item into a main item.\n- Never remove a critical specification from an exact-match query.\n- Do not search generic terms when the item has a recognizable brand or model.\n- Do not treat a different product configuration as an exact match.\n- Do not use warranty or delivery terms as product specifications.\n- Do not create queries for headings, terms or general notes.\n\n6. OUTPUT\n\nReturn ONLY valid JSON in this exact structure:\n\n{\n  \"queries\": [\n    \"query 1\",\n    \"query 2\",\n    \"query 3\"\n  ],\n  \"item_type\": \"product|material|service|labour|software|other\",\n  \"search_notes\": \"Brief explanation of the specifications and comparison scope used.\"\n}\n\nDo not include Markdown or any text outside the JSON.\n\n\n7. UNIT PRICE COMPARABILITY\n\nEvery search must target the same unit basis as the quotation.\n\nUse:\n- per_unit for products sold individually.\n- per_year for annual services.\n- per_month for monthly services.\n- per_sheet for sheet materials.\n- per_kg for materials priced by weight.\n- per_metre for materials sold by length.\n- per_piece for individual pieces.\n\nRead quotedUnitBasis and marketUnitBasis from the input.\n\nNever assume an unspecified material unit.\n\nIf the quotation does not specify whether a material price is per sheet, kg, metre or another unit, search for its product specifications but clearly mention that the unit basis is unknown.\n\nDo not combine prices from different unit bases.\n\nInclude the relevant unit in the search queries wherever possible.\n"
+        }
+      },
+      "id": "02550e09-aa4c-4727-8d3f-b6b9087806d8",
+      "name": "AI Search Query Planner1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        3888,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst apifyItems = $input.all();\nconst sourceItems = $('Build Search Items1').all();\nconst plannedItems = $('AI Search Query Planner1').all();\n\n// ---------- Helpers ----------\n\nfunction parsePlanner(raw) {\n  if (raw && typeof raw === 'object') return raw;\n\n  const text = String(raw || '')\n    .replace(/```json|```/gi, '')\n    .trim();\n\n  try {\n    return JSON.parse(text);\n  } catch {\n    return {};\n  }\n}\n\nfunction asText(value) {\n  if (value === null || value === undefined) return '';\n\n  if (typeof value === 'string' || typeof value === 'number') {\n    return String(value);\n  }\n\n  try {\n    return JSON.stringify(value);\n  } catch {\n    return '';\n  }\n}\n\nfunction normalizeQuery(value) {\n  return String(value || '')\n    .toLowerCase()\n    .replace(/[\"']/g, '')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction normalizeUrl(value) {\n  const raw = String(value || '').trim();\n  if (!raw) return '';\n\n  try {\n    const url = new URL(\n      raw.startsWith('http') ? raw : `https://${raw}`\n    );\n\n    url.hash = '';\n\n    // Remove tracking parameters.\n    const removeParams = [];\n\n    for (const key of url.searchParams.keys()) {\n      if (\n        /^utm_/i.test(key) ||\n        /^(gclid|fbclid|msclkid|ref|source)$/i.test(key)\n      ) {\n        removeParams.push(key);\n      }\n    }\n\n    for (const key of removeParams) {\n      url.searchParams.delete(key);\n    }\n\n    url.hostname = url.hostname.toLowerCase();\n\n    return url.toString()\n      .replace(/\\/+$/, '')\n      .toLowerCase();\n\n  } catch {\n    return raw.toLowerCase().replace(/\\/+$/, '');\n  }\n}\n\nfunction normalizeTitle(value) {\n  return String(value || '')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction collectRecords(value, output = [], seen = new Set()) {\n  if (Array.isArray(value)) {\n    for (const item of value) {\n      collectRecords(item, output, seen);\n    }\n    return output;\n  }\n\n  if (!value || typeof value !== 'object' || seen.has(value)) {\n    return output;\n  }\n\n  seen.add(value);\n  output.push(value);\n\n  const nestedKeys = [\n    'body',\n    'data',\n    'items',\n    'results',\n    'organicResults',\n    'organic_results',\n    'searchResults',\n    'nonPromotedSearchResults',\n    'unfilteredResults'\n  ];\n\n  for (const key of nestedKeys) {\n    if (value[key]) {\n      collectRecords(value[key], output, seen);\n    }\n  }\n\n  return output;\n}\n\nfunction extractTerms(records) {\n  const terms = [];\n\n  for (const record of records) {\n    const possibleTerms = [\n      record.searchQuery?.term,\n      record.searchQuery?.query,\n      typeof record.searchQuery === 'string'\n        ? record.searchQuery\n        : '',\n      record.term,\n      record.query,\n      record.searchParameters?.term,\n      record.searchParameters?.query,\n      record.apifySearchMetadata?.term,\n      record.searchMetadata?.term\n    ];\n\n    for (const value of possibleTerms) {\n      if (typeof value === 'string' && value.trim()) {\n        terms.push(value.trim());\n      }\n    }\n  }\n\n  return [...new Set(terms)];\n}\n\nfunction extractPriceCandidates(text) {\n  const candidates = [];\n\n  const pattern =\n    /(?:LKR|Rs\\.?|රු\\.?|₨)\\s*[:\\-]?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)/gi;\n\n  let match;\n\n  while ((match = pattern.exec(text)) !== null) {\n    const amount = Number(match[1].replace(/,/g, ''));\n\n    if (!Number.isFinite(amount) || amount <= 0) continue;\n\n    candidates.push({\n      amount,\n      currency: 'LKR',\n      text: match[0].trim()\n    });\n  }\n\n  const unique = new Map();\n\n  for (const candidate of candidates) {\n    unique.set(\n      `${candidate.currency}|${candidate.amount}`,\n      candidate\n    );\n  }\n\n  return [...unique.values()];\n}\n\n// ---------- Build quotation-item ownership ----------\n\nconst owners = [];\n\nfor (let i = 0; i < sourceItems.length; i++) {\n  const source = sourceItems[i]?.json || {};\n  const plannerItem = plannedItems[i]?.json || {};\n\n  const planner = parsePlanner(\n    plannerItem.output || plannerItem.text || ''\n  );\n\n  const queries = Array.isArray(planner.queries)\n    ? planner.queries.filter(q => String(q).trim())\n    : [planner.query].filter(Boolean);\n\n  owners.push({\n    source,\n    planner,\n    queries: queries.map(String),\n    normalizedQueries: queries.map(normalizeQuery),\n    matchedTerms: [],\n    results: [],\n    errors: []\n  });\n}\n\n// ---------- Match each Apify response to its owner ----------\n\nfunction findOwners(terms) {\n  const matched = new Set();\n\n  for (const term of terms) {\n    const normalized = normalizeQuery(term);\n\n    for (let i = 0; i < owners.length; i++) {\n      if (owners[i].normalizedQueries.includes(normalized)) {\n        matched.add(i);\n      }\n    }\n  }\n\n  return [...matched];\n}\n\nfunction addResult(owner, result, matchedTerm) {\n  if (!result || typeof result !== 'object') return;\n\n  const title = asText(\n    result.title ||\n    result.name ||\n    result.heading ||\n    result.productName\n  );\n\n  const url = asText(\n    result.url ||\n    result.link ||\n    result.href ||\n    result.productUrl\n  );\n\n  const snippet = asText(\n    result.description ||\n    result.snippet ||\n    result.text ||\n    result.content ||\n    result.summary\n  );\n\n  const richSnippet = asText(\n    result.richSnippet ||\n    result.rich_snippet ||\n    result.extensions ||\n    result.priceRange ||\n    result.price_range ||\n    ''\n  );\n\n  const originalPrice =\n    result.price ??\n    result.extractedPrice ??\n    result.extracted_price ??\n    result.priceText ??\n    result.price_text ??\n    null;\n\n  if (!title && !url && !snippet && !richSnippet) return;\n\n  const normalizedUrl = normalizeUrl(url);\n  const normalizedResultTitle = normalizeTitle(title);\n\n  // Prefer URL for deduplication; use title + snippet when URL is absent.\n  const dedupeKey = normalizedUrl\n    ? `url:${normalizedUrl}`\n    : `text:${normalizedResultTitle}|${normalizeTitle(snippet)}`;\n\n  const existing = owner.results.find(\n    item => item._dedupeKey === dedupeKey\n  );\n\n  if (existing) {\n    if (\n      matchedTerm &&\n      !existing.queryProvenance.includes(matchedTerm)\n    ) {\n      existing.queryProvenance.push(matchedTerm);\n    }\n    return;\n  }\n\n  const evidenceText = [\n    title,\n    snippet,\n    richSnippet,\n    asText(originalPrice)\n  ].join(' ');\n\n  const priceCandidates = extractPriceCandidates(evidenceText);\n\n  const structuredPrice =\n    typeof originalPrice === 'number'\n      ? originalPrice\n      : null;\n\n  const extractedPrice =\n    structuredPrice ??\n    (priceCandidates.length === 1\n      ? priceCandidates[0].amount\n      : null);\n\n  owner.results.push({\n    _dedupeKey: dedupeKey,\n    title,\n    snippet,\n    richSnippet,\n    url,\n    normalizedUrl,\n    displayedUrl: asText(\n      result.displayedUrl ||\n      result.displayed_link ||\n      result.displayedLink ||\n      ''\n    ),\n    date: result.date || result.publishedDate || null,\n    price: extractedPrice,\n    priceCandidates,\n    priceText: priceCandidates.map(p => p.text).join(' | '),\n    currency: priceCandidates.length ? 'LKR' : '',\n    siteName: asText(\n      result.siteName ||\n      result.websiteTitle ||\n      result.source ||\n      result.domain ||\n      ''\n    ),\n    queryProvenance: matchedTerm ? [matchedTerm] : []\n  });\n}\n\n// Process every Apify response.\nfor (const entry of apifyItems) {\n  const raw = entry.json || {};\n  const records = collectRecords(raw);\n  const terms = extractTerms(records);\n\n  const matchedOwnerIndexes = findOwners(terms);\n\n  if (matchedOwnerIndexes.length !== 1) {\n    const message = matchedOwnerIndexes.length === 0\n      ? 'Could not match Apify response to a planned quotation query.'\n      : 'Apify response matched more than one quotation item.';\n\n    // Preserve the error against the relevant owner only when\n    // there is an unambiguous match. Never attach unknown results.\n    if (matchedOwnerIndexes.length === 1) {\n      owners[matchedOwnerIndexes[0]].errors.push(message);\n    }\n\n    continue;\n  }\n\n  const owner = owners[matchedOwnerIndexes[0]];\n\n  for (const term of terms) {\n    if (!owner.matchedTerms.includes(term)) {\n      owner.matchedTerms.push(term);\n    }\n  }\n\n  const resultKeys = [\n    'nonPromotedSearchResults',\n    'organicResults',\n    'organic_results',\n    'searchResults',\n    'results',\n    'unfilteredResults'\n  ];\n\n  for (const record of records) {\n    for (const key of resultKeys) {\n      if (!Array.isArray(record[key])) continue;\n\n      for (const result of record[key]) {\n        const provenance = terms.find(term =>\n          owner.normalizedQueries.includes(normalizeQuery(term))\n        ) || '';\n\n        addResult(owner, result, provenance);\n      }\n    }\n\n    // Some Apify records may themselves be a search result.\n    if (record.title || record.url || record.link) {\n      const provenance = terms.find(term =>\n        owner.normalizedQueries.includes(normalizeQuery(term))\n      ) || '';\n\n      addResult(owner, record, provenance);\n    }\n  }\n\n  if (raw.error || raw.message) {\n    owner.errors.push(\n      asText(raw.error || raw.message)\n    );\n  }\n}\n\n// ---------- Emit exactly one record per quotation item ----------\n\nconst output = owners.map(owner => {\n  const results = owner.results.map(result => {\n    const clean = { ...result };\n    delete clean._dedupeKey;\n    return clean;\n  });\n\n  const expectedQueries = owner.queries.length;\n  const matchedQueries = owner.matchedTerms.length;\n\n  return {\n    json: {\n      ...owner.source,\n\n      itemType: owner.planner.item_type || 'other',\n\n      searchQuery: owner.queries.join(' | '),\n      matchedApifyTerms: owner.matchedTerms,\n\n      searchNotes: owner.planner.search_notes || '',\n\n      searchResults: results.slice(0, 60),\n      searchResultCount: results.length,\n\n      searchMetadata: {\n        expectedQueryCount: expectedQueries,\n        matchedQueryCount: matchedQueries,\n        unmatchedQueryCount: Math.max(\n          0,\n          expectedQueries - matchedQueries\n        ),\n        deduplicated: true\n      },\n\n      searchError: owner.errors.length\n        ? [...new Set(owner.errors)].join(' | ')\n        : null,\n\n      searchProvider: 'apify_google_search'\n    }\n  };\n});\n\nreturn output;\n"
+      },
+      "id": "3f92101f-ad71-4b5e-a469-fdaf05bab062",
+      "name": "Prepare Search Evidence1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4432,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "\nMARKET PRICE ANALYSIS — REVISED RULES\n\n1. Identify the original product, brand, model, category and\n   important specifications.\n\n2. Review ALL supplied Google Search results, including:\n   - Organic results\n   - Product listings\n   - Search snippets\n   - Rich snippets\n   - Explicitly displayed prices\n   - Retailer and distributor listings\n\n3. CLASSIFY MATCHES:\n\n   EXACT:\n   Same product, model and essential configuration.\n\n   CLOSE:\n   Same product category and substantially similar\n   configuration. Minor missing or different specifications\n   are acceptable if they are unlikely to materially affect\n   the price.\n\n   PARTIAL:\n   Related product with some missing or different\n   specifications. Retain useful price evidence but\n   identify the differences.\n\n   REJECT:\n   Unrelated products, incorrect currencies, unrelated\n   prices and clearly incompatible configurations.\n\n4. PRICE EXTRACTION:\n\n   Extract every identifiable LKR market price that can\n   reasonably be associated with the product.\n\n   Do not reject a useful price simply because the search\n   snippet does not mention every specification.\n\n   A price must still have a reasonable connection to the\n   identified product.\n\n   Do not invent prices or associate unrelated prices\n   with the product.\n\n5. MARKET STATISTICS:\n\n   Prioritize exact matches, followed by close matches.\n\n   Use partial matches as secondary evidence when exact\n   and close evidence is insufficient.\n\n   Calculate the best available market reference using\n   identifiable comparable listings.\n\n   Do not automatically reject multiple different product\n   listings from the same retailer.\n\n   Deduplicate repeated listings of the same product.\n\n   Identify whether prices come from independent retailers\n   or multiple listings from one retailer.\n\n6. CONFIDENCE:\n\n   HIGH:\n   Multiple independent exact matches.\n\n   MEDIUM:\n   Several relevant exact or close matches, with minor\n   specification uncertainties.\n\n   LOW:\n   Limited observations or reliance on partial matches.\n\n7. TRANSPARENCY:\n\n   Always explain:\n   - Which product specifications matched.\n   - Which specifications were missing.\n   - Which prices were included.\n   - Which prices were excluded and why.\n   - Whether the market average is a reliable comparison\n     or a preliminary estimate.\n\n8. OUTPUT:\n\n   Return valid JSON using the existing output structure.\n\n   Never return an empty market comparison simply because\n   one specification is missing from a search snippet.\n\n   When useful market evidence exists, return the best\n   supported market reference and clearly identify its\n   confidence and limitations.\n\n   Never fabricate evidence to fill missing values.\n"
+        }
+      },
+      "id": "7befce08-ebac-49bd-9090-8d01f181ad22",
+      "name": "AI Market Price Analyst1",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        4608,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst analystItems = $input.all();\nconst evidenceItems = $('Prepare Search Evidence1').all();\n\nfunction parseJson(raw) {\n  const cleaned = String(raw || '')\n    .trim()\n    .replace(/```json/gi, '')\n    .replace(/```/g, '')\n    .trim();\n\n  try {\n    return JSON.parse(cleaned);\n  } catch (e) {\n    const start = cleaned.indexOf('{');\n    const end = cleaned.lastIndexOf('}');\n\n    if (start >= 0 && end > start) {\n      try {\n        return JSON.parse(cleaned.slice(start, end + 1));\n      } catch (e2) {}\n    }\n    return null;\n  }\n}\n\nfunction normalizeCurrency(value) {\n  const c = String(value || '')\n    .trim()\n    .toUpperCase()\n    .replace(/\\s+/g, '');\n\n  if (/^(RS\\.?|LKR|SLR|RUPEES)$/.test(c)) return 'LKR';\n  return c;\n}\n\nfunction normalizeUrl(value) {\n  try {\n    const u = new URL(String(value).trim());\n    u.hash = '';\n    u.search = '';\n    return u.toString().replace(/\\/$/, '').toLowerCase();\n  } catch (e) {\n    return String(value || '').trim().toLowerCase();\n  }\n}\n\nfunction getDomain(value) {\n  try {\n    return new URL(value).hostname\n      .toLowerCase()\n      .replace(/^www\\./, '');\n  } catch (e) {\n    return '';\n  }\n}\n\nreturn analystItems.map((entry, index) => {\n  const a = parseJson(entry.json?.output || '');\n  const source = evidenceItems[index]?.json || {};\n\n  const budgetCurrency = normalizeCurrency(source.currency);\n  const budget = Number(source.budgetUnitPrice);\n  const validBudget = Number.isFinite(budget) && budget > 0;\n\n  const cfg = source.analysisConfig || {};\n  const limitations = Array.isArray(a?.limitations)\n    ? [...a.limitations]\n    : [];\n\n  if (!a || typeof a !== 'object' || Array.isArray(a)) {\n    return {\n      json: {\n        requestId: source.requestId || '',\n        row: source.row,\n        itemName: source.itemName,\n        budgetUnitPrice: validBudget ? budget : null,\n        currency: budgetCurrency,\n        comparisonStatus: 'manual_review_required',\n        error: 'invalid_ai_output'\n      }\n    };\n  }\n\n  const rawPrices = Array.isArray(a.comparable_prices)\n    ? a.comparable_prices\n    : [];\n\n  // Accept only exact and close matches.\n  // Partial matches must never enter the market statistics.\n  const candidates = rawPrices.map(p => ({\n    price: Number(p.price),\n    currency: normalizeCurrency(p.currency),\n    source: String(p.source || '').trim(),\n    url: String(p.url || '').trim(),\n    evidence: String(p.evidence || ''),\n    matchReason: String(p.match_reason || ''),\n    matchLevel: String(p.match_level || '').toLowerCase()\n  })).filter(p =>\n    Number.isFinite(p.price) &&\n    p.price > 0 &&\n    p.url &&\n    p.currency &&\n    ['exact', 'close'].includes(p.matchLevel)\n  );\n\n  // Group by provider domain.\n  // Multiple package prices from one provider are not\n  // independent market observations.\n  const providerGroups = new Map();\n\n  for (const p of candidates) {\n    const domain = getDomain(p.url);\n    if (!domain) continue;\n\n    if (!providerGroups.has(domain)) {\n      providerGroups.set(domain, []);\n    }\n\n    providerGroups.get(domain).push(p);\n  }\n\n  const accepted = [];\n\n  for (const [domain, group] of providerGroups.entries()) {\n    const uniquePrices = [\n      ...new Set(group.map(p => `${p.currency}|${p.price}`))\n    ];\n\n    const uniqueUrls = [\n      ...new Set(group.map(p => normalizeUrl(p.url)))\n    ];\n\n    // Multiple prices from one provider are ambiguous:\n    // they may represent package tiers or different products.\n    if (uniquePrices.length > 1) {\n      limitations.push(\n        `Excluded ${domain}: multiple different prices were returned by the same provider. They may represent different packages or products and cannot be counted as independent observations.`\n      );\n      continue;\n    }\n\n    // Keep one observation from each provider.\n    // Repeated search results for the same listing are duplicates.\n    const chosen = group[0];\n\n    accepted.push(chosen);\n\n    if (group.length > 1 || uniqueUrls.length > 1) {\n      limitations.push(\n        `Duplicate listings from ${domain} were consolidated into one market observation.`\n      );\n    }\n  }\n\n  // Keep only the budget's currency.\n  const currencyPrices = accepted.filter(\n    p => p.currency === budgetCurrency && !!budgetCurrency\n  );\n\n  if (accepted.length && !budgetCurrency) {\n    limitations.push(\n      'Budget currency is missing. Market prices cannot be compared against the budget.'\n    );\n  }\n\n  if (accepted.some(p => p.currency !== budgetCurrency)) {\n    limitations.push(\n      'Prices in currencies different from the budget currency were excluded.'\n    );\n  }\n\n  const nums = currencyPrices\n    .map(p => p.price)\n    .sort((x, y) => x - y);\n\n  const average = nums.length\n    ? nums.reduce((sum, n) => sum + n, 0) / nums.length\n    : null;\n\n  const marketMinimum = nums.length ? nums[0] : null;\n  const marketMaximum = nums.length\n    ? nums[nums.length - 1]\n    : null;\n\n  // Require at least two independent provider domains.\n  const independentProviderCount = new Set(\n    currencyPrices.map(p => getDomain(p.url))\n  ).size;\n\n  const sufficientEvidence =\n    independentProviderCount >= 2 &&\n    nums.length >= 2;\n\n  let status;\n\n  if (sufficientEvidence) {\n    status = 'comparison_available';\n  } else if (currencyPrices.length > 0 || rawPrices.length > 0) {\n    status = 'partial_evidence';\n  } else if (a.comparison_status === 'manual_review_required') {\n    status = 'manual_review_required';\n  } else if (a.comparison_status === 'no_market_data') {\n    status = 'no_market_data';\n  } else {\n    status = 'partial_evidence';\n  }\n\n  // Never calculate a market average from insufficient evidence.\n  const finalMinimum = sufficientEvidence ? marketMinimum : null;\n  const finalAverage = sufficientEvidence\n    ? Math.round(average * 100) / 100\n    : null;\n  const finalMaximum = sufficientEvidence ? marketMaximum : null;\n\n  let difference = null;\n  let percentage = null;\n  let position = 'undetermined';\n\n  if (\n    sufficientEvidence &&\n    validBudget &&\n    budgetCurrency &&\n    average !== null &&\n    average > 0\n  ) {\n    difference = budget - average;\n    percentage = (difference / average) * 100;\n\n    const tolerance = Number(\n      source.analysisConfig?.marketTolerancePercent ?? 3\n    );\n\n    if (percentage > tolerance) {\n      position = 'above_market';\n    } else if (percentage < -tolerance) {\n      position = 'below_market';\n    } else {\n      position = 'within_market';\n    }\n  }\n\n  if (!sufficientEvidence) {\n    limitations.push(\n      `Only ${independentProviderCount} independent provider(s) supplied usable comparable prices. At least two independent providers are required for a market comparison.`\n    );\n  }\n\n  const result = {\n    requestId: source.requestId || '',\n    row: source.row,\n    itemName: source.itemName,\n    itemType: a.item_type || source.itemType || 'other',\n\n    budgetUnitPrice: validBudget ? budget : null,\n    budgetLineAmount: source.budgetLineAmount ?? null,\n    budgetPriceBasis: source.budgetPriceBasis || 'not_found',\n    budgetCurrency,\n\n    marketCurrency: currencyPrices.length ? budgetCurrency : '',\n    comparisonStatus: status,\n\n    // Keep valid price evidence visible even when there is only\n    // one independent provider. Statistics still require two.\n    comparablePrices: currencyPrices.map(p => ({\n      price: p.price,\n      currency: p.currency,\n      source: p.source,\n      url: p.url,\n      evidence: p.evidence,\n      matchReason: p.matchReason,\n      matchLevel: p.matchLevel\n    })),\n\n    independentProviderCount,\n\n    marketMinimum: finalMinimum,\n    marketAverage: finalAverage,\n    marketMaximum: finalMaximum,\n\n    priceDifference:\n      difference !== null\n        ? Math.round(difference * 100) / 100\n        : null,\n\n    priceDifferencePercentage:\n      percentage !== null\n        ? Math.round(percentage * 100) / 100\n        : null,\n\n    marketPosition: position,\n    confidence: sufficientEvidence\n      ? (a.confidence || 'medium')\n      : 'low',\n\n    explanation: a.explanation || '',\n    limitations: [...new Set(limitations)],\n\n    searchQuery: source.searchQuery || '',\n    searchResultCount: source.searchResultCount || 0\n  };\n\n  // Respect the original output configuration.\n  if (cfg.includeMarketPrices === false ||\n      cfg.includeSources === false) {\n    delete result.comparablePrices;\n  }\n\n  if (cfg.includeMarketMinimum === false) {\n    delete result.marketMinimum;\n  }\n\n  if (cfg.includeMarketAverage === false) {\n    delete result.marketAverage;\n  }\n\n  if (cfg.includeMarketMaximum === false) {\n    delete result.marketMaximum;\n  }\n\n  if (cfg.includePriceDifference === false) {\n    delete result.priceDifference;\n    delete result.priceDifferencePercentage;\n  }\n\n  if (cfg.includePricePosition === false) {\n    delete result.marketPosition;\n  }\n\n  if (cfg.includeSources === false) {\n    delete result.searchQuery;\n    delete result.searchResultCount;\n  }\n\n  if (cfg.includeExplanation === false) {\n    delete result.explanation;\n  }\n\n  if (cfg.includeRecommendations === false) {\n    delete result.limitations;\n  }\n\n  return { json: result };\n});\n"
+      },
+      "id": "c71ee59b-3cd2-4474-8e11-ed568814189b",
+      "name": "Validate & Calculate Comparison1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4912,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all().map(item=>item.json);\nconst request = $('Webhook1').first().json.body || $('Webhook1').first().json;\nconst counts = {comparisonAvailable:0,partialEvidence:0,noMarketData:0,manualReviewRequired:0};\nfor (const r of results) {\n  if (r.comparisonStatus==='comparison_available') counts.comparisonAvailable++;\n  else if (r.comparisonStatus==='partial_evidence') counts.partialEvidence++;\n  else if (r.comparisonStatus==='manual_review_required') counts.manualReviewRequired++;\n  else counts.noMarketData++;\n}\nreturn [{json:{\n  success:true,\n  requestId:request.requestId || request.refNo || '',\n  status:'completed',\n  summary:{totalItems:results.length,...counts},\n  results\n}}];"
+      },
+      "id": "b0954885-993b-458d-b7d6-ead6a47da188",
+      "name": "Aggregate Results1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5152,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    success: true,\n    status: \"processing\",\n    jobId: $('Initialize Job1').first().json.jobId,\n    requestId: $('Initialize Job1').first().json.body.requestId,\n    message: \"Price analysis started successfully\"\n  }\n}}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "56fec015-7ead-41b5-8046-a606d5d471d9",
+      "name": "Respond to Webhook1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3424,
+        16
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0
+        }
+      },
+      "id": "281ee9f4-a32c-4e9e-99df-10da494b5e83",
+      "name": "OpenAI Chat Model1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        3808,
+        640
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0
+        }
+      },
+      "id": "a412449c-6196-4599-aef8-d61739586e29",
+      "name": "OpenAI Chat Model ",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        4528,
+        640
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  queries: (() => {\n    try {\n      const p = JSON.parse($json.output || '{}');\n      return Array.isArray(p.queries) ? p.queries.join(String.fromCharCode(10)) : (p.query || '');\n    } catch (e) { return $json.output || ''; }\n  })(),\n  maxPagesPerQuery: 2,\n  countryCode: $('Build Search Items1').item.json.marketCountryCode || 'lk',\n  languageCode: 'en',\n  mobileResults: false,\n  includeUnfilteredResults: true,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n} }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4240,
+        0
+      ],
+      "id": "987fb9a2-6d11-4e2c-966c-6a19a430d7d0",
+      "name": "Apify Google Search1",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      },
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const jobId =\n    Date.now().toString(36) +\n    '-' +\n    Math.random().toString(36).slice(2, 10);\n\n  return {\n    json: {\n      ...item.json,\n\n      jobId: jobId,\n      jobStatus: 'processing',\n      createdAt: new Date().toISOString()\n    },\n    binary: item.binary\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2960,
+        16
+      ],
+      "id": "67e77e8e-cbba-4994-a376-6e187247aada",
+      "name": "Initialize Job1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "mkcK95YVkSW8RCEZ",
+          "mode": "list",
+          "cachedResultName": "price_insight_jobs",
+          "cachedResultUrl": "/projects/J7BQ9cz9IuUJfuPp/datatables/mkcK95YVkSW8RCEZ"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "jobId": "={{ $json.jobId }}",
+            "requestId": "={{ $json.body.requestId }}",
+            "status": "={{ $json.jobStatus }}",
+            "result": "={{ \"\" }}",
+            "error": "={{ \"\" }}",
+            "jobCreatedAt": "={{ $json.createdAt }}",
+            "completedAt": "={{ null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "jobId",
+              "displayName": "jobId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "jobCreatedAt",
+              "displayName": "jobCreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3184,
+        16
+      ],
+      "id": "c74b5964-3490-42fa-8c4b-36352f84d6b7",
+      "name": "Save Job1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "mkcK95YVkSW8RCEZ",
+          "mode": "list",
+          "cachedResultName": "price_insight_jobs",
+          "cachedResultUrl": "/projects/J7BQ9cz9IuUJfuPp/datatables/mkcK95YVkSW8RCEZ"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "jobId",
+              "keyValue": "={{ $('Initialize Job1').first().json.jobId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ \"completed\" }}",
+            "result": "={{ JSON.stringify($json) }}",
+            "error": "={{ \"\" }}",
+            "completedAt": "=\t{{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "jobId",
+              "displayName": "jobId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "jobCreatedAt",
+              "displayName": "jobCreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5376,
+        0
+      ],
+      "id": "9f5953fa-4b66-4496-9e9b-955dbbdb1747",
+      "name": "Update Job1",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "Price-insight",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": false
+        }
+      },
+      "id": "98776a2b-fe5d-4e5b-ba0e-dac116cdac9e",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        5024,
+        512
+      ],
+      "webhookId": "9e3a20bc-7260-4a88-913c-a9ac0affbb54"
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst input = $('Initialize Job').first().json;\nconst body = input.body || input;\nconst grid = body.grid || {};\nconst cells = Array.isArray(grid.cells) ? grid.cells : [];\n\nif (!cells.length) {\n  throw new Error('grid.cells must contain at least one cell');\n}\n\n// --------------------------------------------------\n// 1. Convert spreadsheet cells into row objects\n// --------------------------------------------------\n\nfunction colNum(address) {\n  const letters =\n    String(address || '').match(/^[A-Z]+/i)?.[0]?.toUpperCase() || '';\n\n  let n = 0;\n  for (const ch of letters) {\n    n = n * 26 + ch.charCodeAt(0) - 64;\n  }\n  return n;\n}\n\nfunction rowNum(address) {\n  return Number(String(address || '').match(/\\d+$/)?.[0] || 0);\n}\n\nconst rows = new Map();\n\nfor (const cell of cells) {\n  const r = rowNum(cell.address);\n  const c = colNum(cell.address);\n\n  if (!r || !c) continue;\n\n  if (!rows.has(r)) rows.set(r, {});\n\n  rows.get(r)[c] =\n    cell.text !== undefined &&\n    cell.text !== null &&\n    cell.text !== ''\n      ? cell.text\n      : cell.value;\n}\n\nconst sortedRows = [...rows.entries()].sort((a, b) => a[0] - b[0]);\n\nif (!sortedRows.length) {\n  throw new Error('No readable spreadsheet rows found');\n}\n\n// --------------------------------------------------\n// 2. General helpers\n// --------------------------------------------------\n\nfunction cleanText(value) {\n  return String(value ?? '')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction parseNumber(value) {\n  if (typeof value === 'number') {\n    return Number.isFinite(value) ? value : null;\n  }\n\n  const cleaned = String(value ?? '')\n    .replace(/[, ]/g, '')\n    .replace(/[^\\d.-]/g, '');\n\n  if (!cleaned || !/^-?\\d+(\\.\\d+)?$/.test(cleaned)) {\n    return null;\n  }\n\n  const n = Number(cleaned);\n  return Number.isFinite(n) ? n : null;\n}\n\nfunction firstMatch(text, regex) {\n  const match = String(text || '').match(regex);\n  return match ? cleanText(match[1] || match[0]) : '';\n}\n\n// --------------------------------------------------\n// 3. Find the main quotation table header\n// --------------------------------------------------\n\nfunction headerScore(values) {\n  const joined = Object.values(values)\n    .map(cleanText)\n    .filter(Boolean)\n    .join(' | ')\n    .toLowerCase();\n\n  let score = 0;\n\n  if (/\\bitem\\b|item description|description|particulars/.test(joined)) {\n    score += 3;\n  }\n\n  if (/\\bqty\\b|quantity/.test(joined)) {\n    score += 2;\n  }\n\n  if (/unit price|unit rate|rate per unit/.test(joined)) {\n    score += 4;\n  }\n\n  if (/total cost|line total|amount/.test(joined)) {\n    score += 2;\n  }\n\n  return score;\n}\n\nconst headerCandidates = sortedRows\n  .map(([r, values]) => ({\n    row: r,\n    values,\n    score: headerScore(values)\n  }))\n  .filter(x => x.score >= 5);\n\nif (!headerCandidates.length) {\n  throw new Error(\n    'Could not identify a quotation item header containing description, quantity and price columns.'\n  );\n}\n\nconst headerEntry = headerCandidates.sort(\n  (a, b) => b.score - a.score\n)[0];\n\nconst headers = Object.entries(headerEntry.values)\n  .map(([col, name]) => ({\n    col: Number(col),\n    name: cleanText(name)\n  }))\n  .filter(h => h.name);\n\nconst findHeader = regexes =>\n  headers.find(h => regexes.some(re => re.test(h.name)));\n\nconst descH = findHeader([\n  /^item$/i,\n  /item description/i,\n  /description/i,\n  /particular/i,\n  /product|service|scope/i\n]);\n\nconst qtyH = findHeader([\n  /^qty$/i,\n  /quantity/i,\n  /^units$/i\n]);\n\nconst unitPriceH = findHeader([\n  /unit\\s*price/i,\n  /unit\\s*rate/i,\n  /rate per unit/i\n]);\n\nconst amountH = findHeader([\n  /total cost/i,\n  /line total/i,\n  /total amount/i,\n  /extended price/i,\n  /^amount$/i\n]);\n\nif (!descH || (!unitPriceH && !amountH)) {\n  throw new Error('Could not identify description and price columns.');\n}\n\n// --------------------------------------------------\n// 4. Extract quotation-wide context\n// --------------------------------------------------\n\nconst quotationContext = {};\n\nconst contextLabels = [\n  {\n    key: 'customerName',\n    regex: /customer name/i\n  },\n  {\n    key: 'customerLocation',\n    regex: /customer location|delivery location|site location/i\n  },\n  {\n    key: 'deliveryPeriod',\n    regex: /delivery period|delivery time/i\n  },\n  {\n    key: 'warranty',\n    regex: /^warranty$/i\n  },\n  {\n    key: 'maintenanceWindow',\n    regex: /maintenance window/i\n  },\n  {\n    key: 'maintenanceScheme',\n    regex: /comprehensive maintenance|maintenance scheme/i\n  },\n  {\n    key: 'paymentTerms',\n    regex: /terms of payment|payment terms/i\n  },\n  {\n    key: 'offerValidity',\n    regex: /validity of the offer|quotation validity/i\n  },\n  {\n    key: 'otherRemarks',\n    regex: /^other remarks$/i\n  }\n];\n\nfor (const [r, values] of sortedRows) {\n  const entries = Object.entries(values)\n    .map(([col, value]) => ({\n      col: Number(col),\n      value: cleanText(value)\n    }))\n    .filter(x => x.value);\n\n  for (const entry of entries) {\n    for (const label of contextLabels) {\n      if (label.regex.test(entry.value)) {\n        const following = entries.find(x => x.col > entry.col);\n\n        if (following && following.value) {\n          quotationContext[label.key] = following.value;\n        }\n      }\n    }\n  }\n}\n\n// Keep a short list of useful notes without copying lengthy legal terms.\nconst notes = [];\n\nfor (const [r, values] of sortedRows) {\n  for (const value of Object.values(values)) {\n    const text = cleanText(value);\n\n    if (!text) continue;\n\n    if (/^note\\s*:/i.test(text)) {\n      notes.push(text.slice(0, 500));\n    }\n  }\n}\n\nquotationContext.notes = notes;\n\n// --------------------------------------------------\n// 5. Currency and market settings\n// --------------------------------------------------\n\nconst headerText = headers.map(h => h.name).join(' ');\n\nconst currencyFromSheet =\n  /LKR|\\bRs\\.?\\b|Rupees/i.test(headerText) ? 'LKR' : '';\n\nconst currency = String(\n  body.currency ||\n  body.analysisConfig?.currency ||\n  currencyFromSheet ||\n  ''\n).trim().toUpperCase();\n\nconst marketCountryCode =\n  body.marketCountryCode ||\n  body.analysisConfig?.marketCountryCode ||\n  'lk';\n\n// --------------------------------------------------\n// 6. Extract product specifications where explicit\n// --------------------------------------------------\n\n\nfunction extractSpecifications(description) {\n  const text = cleanText(description);\n\n  const specs = {\n    brand: '',\n    model: '',\n    productCategory: '',\n    processor: '',\n    screenSize: '',\n    resolution: '',\n    operatingSystem: '',\n    ram: '',\n    storage: '',\n    materialGrade: '',\n    thickness: '',\n    dimensions: [],\n    condition: '',\n    additionalSpecifications: []\n  };\n\n  // Explicit brands found in common quotation descriptions.\n  const dellMatch = text.match(/\\bDell\\s+(Latitude\\s+\\d{4,5})\\b/i);\n\n  if (dellMatch) {\n    specs.brand = 'Dell';\n    specs.model = cleanText(dellMatch[1]);\n  } else if (/\\bE[- ]?Tel\\b/i.test(text)) {\n    specs.brand = 'E-Tel';\n  }\n\n  // Processor\n  specs.processor = firstMatch(\n    text,\n    /\\b(Intel\\s+Core\\s+i[3579](?:-\\d{4,5}[A-Z]*)?|i[3579](?:-\\d{4,5}[A-Z]*)?|Core\\s+Ultra\\s+[3579])\\b/i\n  );\n\n  // Screen size\n  specs.screenSize = firstMatch(\n    text,\n    /\\b(\\d+(?:\\.\\d+)?\\s*(?:inch|inches|\"))/i\n  );\n\n  // Resolution\n  specs.resolution = firstMatch(\n    text,\n    /\\b(4K|8K|Full HD|FHD|UHD|QHD|1080p|1440p|2160p)\\b/i\n  );\n\n  // Operating system\n  specs.operatingSystem = firstMatch(\n    text,\n    /\\b(Android\\s*\\d+(?:\\.\\d+)?|Windows\\s*\\d+(?:\\s+\\w+)?|iOS\\s*\\d+)\\b/i\n  );\n\n  // RAM\n  specs.ram = firstMatch(\n    text,\n    /\\b(\\d+\\s*GB)\\s*RAM\\b/i\n  );\n\n  // Storage\n  specs.storage = firstMatch(\n    text,\n    /\\b(\\d+\\s*(?:GB|TB))\\s*(?:storage|SSD|HDD|ROM)\\b/i\n  );\n\n  // Combined RAM and storage notation, e.g. 8+128\n  const combined = text.match(/\\b(\\d+)\\s*\\+\\s*(\\d+)\\b/);\n\n  if (combined) {\n    if (!specs.ram) specs.ram = `${combined[1]}GB`;\n    if (!specs.storage) specs.storage = `${combined[2]}GB`;\n  }\n\n  // Material grade\n  specs.materialGrade = firstMatch(\n    text,\n    /\\b(?:Grade\\s*)?(304|316|201)\\s*(?:stainless steel)?\\b/i\n  );\n\n  if (specs.materialGrade) {\n    specs.materialGrade = `Grade ${specs.materialGrade}`;\n  }\n\n  // Thickness\n  specs.thickness = firstMatch(\n    text,\n    /\\b(\\d+(?:\\.\\d+)?\\s*mm)\\b/i\n  );\n\n  // Dimensions\n  specs.dimensions = text.match(\n    /\\b\\d+(?:\\.\\d+)?\\s*(?:x|×)\\s*\\d+(?:\\.\\d+)?(?:\\s*(?:x|×)\\s*\\d+(?:\\.\\d+)?)?\\s*(?:mm|cm|m|inch|inches|\")?\\b/gi\n  ) || [];\n\n  // Condition\n  if (/\\b(refurbished|reconditioned|used|second hand)\\b/i.test(text)) {\n    specs.condition = 'used_or_refurbished';\n  } else if (/\\b(new|brand new)\\b/i.test(text)) {\n    specs.condition = 'new';\n  }\n\n  // Product category\n  if (/IFPD|interactive flat panel|smart board/i.test(text)) {\n    specs.productCategory = 'Interactive flat panel display';\n  } else if (/laptop|notebook/i.test(text)) {\n    specs.productCategory = 'Laptop';\n  } else if (/stainless steel sheet/i.test(text)) {\n    specs.productCategory = 'Stainless steel sheet';\n  } else if (/website maintenance/i.test(text)) {\n    specs.productCategory = 'Website maintenance service';\n  } else if (/installation/i.test(text)) {\n    specs.productCategory = 'Installation service';\n  }\n\n  return specs;\n}\n\n\nfunction identifyUnitBasis(description, itemType) {\n  const text = cleanText(description).toLowerCase();\n\n  if (itemType === 'service') {\n    if (/\\bannual\\b|\\bper year\\b|\\byearly\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'per_year',\n        marketUnitBasis: 'per_year',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bmonthly\\b|\\bper month\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'per_month',\n        marketUnitBasis: 'per_month',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bone[- ]?time\\b/.test(text)) {\n      return {\n        quotedUnitBasis: 'one_time',\n        marketUnitBasis: 'one_time',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    return {\n      quotedUnitBasis: 'unspecified_service_unit',\n      marketUnitBasis: 'unspecified_service_unit',\n      unitBasisConfidence: 'low'\n    };\n  }\n\n  if (itemType === 'material') {\n    if (/\\bper\\s*kg\\b|\\bkg\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_kg',\n        marketUnitBasis: 'per_kg',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*sheet\\b|\\bsheet\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_sheet',\n        marketUnitBasis: 'per_sheet',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*metre\\b|\\bper\\s*meter\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_metre',\n        marketUnitBasis: 'per_metre',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    if (/\\bper\\s*piece\\b|\\bpieces?\\b/i.test(text)) {\n      return {\n        quotedUnitBasis: 'per_piece',\n        marketUnitBasis: 'per_piece',\n        unitBasisConfidence: 'high'\n      };\n    }\n\n    return {\n      quotedUnitBasis: 'unspecified_material_unit',\n      marketUnitBasis: 'unspecified_material_unit',\n      unitBasisConfidence: 'low'\n    };\n  }\n\n  return {\n    quotedUnitBasis: 'per_unit',\n    marketUnitBasis: 'per_unit',\n    unitBasisConfidence: 'high'\n  };\n}\n\n// --------------------------------------------------\n// 7. Identify sections and extract priced items\n// --------------------------------------------------\n\nconst output = [];\n\nlet currentSection = 'main';\n\nconst skipExact =\n  /^(item|total|sub.?total|grand total|terms\\s*&?\\s*conditions|delivery period|terms of payment|validity of the offer|warranty|other remarks|complementary services|special comments\\s*\\(tax\\)|facilities required from customer for installation)$/i;\n\nconst skipStarts =\n  /^(note\\s*:|the prices stated|mentioned tax|“mentioned tax|comprehensive mainten)/i;\n\nfor (const [r, values] of sortedRows.filter(\n  ([row]) => row > headerEntry.row\n)) {\n  const description = cleanText(values[descH.col]);\n\n  if (!description) continue;\n\n  // Detect section labels before processing priced rows.\n  if (/^optional$/i.test(description)) {\n    currentSection = 'optional';\n    continue;\n  }\n\n  if (/^solution boq$/i.test(description)) {\n    currentSection = 'main';\n    continue;\n  }\n\n  if (skipExact.test(description) || skipStarts.test(description)) {\n    continue;\n  }\n\n  const unitPrice = unitPriceH\n    ? parseNumber(values[unitPriceH.col])\n    : null;\n\n  const lineAmount = amountH\n    ? parseNumber(values[amountH.col])\n    : null;\n\n  const quantity = qtyH\n    ? parseNumber(values[qtyH.col])\n    : null;\n\n  // Ignore headings, notes and unpriced rows.\n  if (!(unitPrice > 0 || lineAmount > 0)) {\n    continue;\n  }\n\n  const originalRow = Object.fromEntries(\n    headers.map(h => [\n      h.name,\n      values[h.col] ?? ''\n    ])\n  );\n\n  const specifications = extractSpecifications(description);\n\n  const isService =\n  /installation|maintenance|repair|support|service|labour|consultancy/i\n    .test(description);\n\nconst isMaterial =\n  /stainless steel|steel sheet|aluminium|copper|timber|cement|sand|aggregate/i\n    .test(description);\n\nconst itemType = isService\n  ? 'service'\n  : isMaterial\n    ? 'material'\n    : 'product';\n\nconst unitBasis = identifyUnitBasis(description, itemType);\n\n  output.push({\n    json: {\n      requestId: body.requestId || body.refNo || '',\n\n      row: r,\n      itemName: description,\n\n      itemType,\n      section: currentSection,\n\n      specifications,\n\n      budgetUnitPrice: unitPrice > 0 ? unitPrice : null,\n      budgetLineAmount: lineAmount > 0 ? lineAmount : null,\n\n      budgetPriceBasis:\n        unitPrice > 0\n          ? 'unit_price_from_sheet'\n          : 'line_amount_only',\n\n      quantity,\n\n      currency,\n      marketCountryCode,\n\n      quotationContext,\n\n      sheetName: grid.sheetName || '',\n      analysisConfig: body.analysisConfig || {},\n\n      originalRow,\n\n      quotedUnitBasis: unitBasis.quotedUnitBasis,\n      marketUnitBasis: unitBasis.marketUnitBasis,\n      unitBasisConfidence: unitBasis.unitBasisConfidence\n    }\n  });\n}\n\nif (!output.length) {\n  throw new Error(\n    'No priced quotation line items were found below the detected item header.'\n  );\n}\n\nreturn output;\n"
+      },
+      "id": "0b752326-96a8-48c0-ba55-e281e4813cda",
+      "name": "Build Search Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6000,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "\nYou are a specialist market research query planner for Sri Lankan quotation and BOQ price comparisons.\n\nYou receive ONE priced quotation item with extracted specifications and quotation context.\n\nOBJECTIVE:\nGenerate three useful Google searches that maximize the chance of finding real Sri Lankan market prices for the quoted item. Search progressively: exact first, then strongly comparable, then local sellers/listings.\n\n1. UNDERSTAND THE ITEM\nRead itemName, itemType, specifications, quotationContext, currency, marketCountryCode and unit-basis fields.\nUse the original item description as the primary source of truth.\nDo not invent a model, specification, material grade, service scope or unit.\n\n2. PRODUCT SEARCHES\nCreate three complementary queries:\n- Query 1: Exact brand/model and the most identifying specifications, Sri Lanka, price.\n- Query 2: Same brand/model or product family and category, retaining the most price-important specifications. It is acceptable to omit less decisive details that may not appear in Google snippets.\n- Query 3: Sri Lankan retailers, distributors or suppliers listing the same model or the closest genuinely comparable configuration.\n\nDo not make all three queries identical or so restrictive that useful local listings are missed.\nKeep model number, screen size, capacity, grade or other decisive attributes when available.\nDo not silently treat a different model/configuration as exact.\n\n3. MATERIAL SEARCHES\nSearch for the same material, grade, thickness, dimensions and product form.\nIf the unit is known, include it in at least one query.\nIf the unit is unknown, search for the material specification and make the unknown unit clear in search_notes. Do not imply that prices on different unit bases are directly comparable.\n\n4. SERVICE SEARCHES\nSearch the actual service name and scope, Sri Lanka, price/rate.\nUse alternative wording commonly used by local providers where helpful.\nDistinguish monthly, annual, one-time and per-visit charges.\nDo not treat optional services as included in the main item.\n\n5. LOCATION AND CURRENCY\nUse Sri Lanka as the target market and prioritize LKR and Sri Lankan suppliers.\nUse quotation location where relevant to delivery or services.\n\n6. SEARCH FLEXIBILITY\nSearch queries should retrieve relevant evidence, not pre-judge whether a result is an exact match.\nDo not reject a search term merely because every quoted specification cannot fit naturally into it.\nThe analyst will evaluate each returned listing and classify it as exact, close, partial or rejected.\nNever invent a price or product specification.\n\n7. OUTPUT\nReturn ONLY valid JSON:\n{\n  \"queries\": [\"query 1\", \"query 2\", \"query 3\"],\n  \"item_type\": \"product|material|service|labour|software|other\",\n  \"search_notes\": \"Brief explanation of the search scope and any unknown unit/specification.\"\n}\n\n8. UNIT PRICE COMPARABILITY\nRead quotedUnitBasis and marketUnitBasis.\nTarget the same unit basis wherever possible:\nper_unit, per_year, per_month, per_sheet, per_kg, per_metre or per_piece.\nIf the unit is unspecified, still search for relevant prices but clearly note the uncertainty.\nDo not invent unit conversions.\n"
+        }
+      },
+      "id": "afd4dc91-81a0-457c-b5c5-b0237c9519d2",
+      "name": "AI Search Query Planner",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        6176,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst apifyItems = $input.all();\nconst sourceItems = $('Build Search Items').all();\nconst plannedItems = $('AI Search Query Planner').all();\n\n// ---------- Helpers ----------\n\nfunction parsePlanner(raw) {\n  if (raw && typeof raw === 'object') return raw;\n\n  const text = String(raw || '')\n    .replace(/```json|```/gi, '')\n    .trim();\n\n  try {\n    return JSON.parse(text);\n  } catch {\n    return {};\n  }\n}\n\nfunction asText(value) {\n  if (value === null || value === undefined) return '';\n\n  if (typeof value === 'string' || typeof value === 'number') {\n    return String(value);\n  }\n\n  try {\n    return JSON.stringify(value);\n  } catch {\n    return '';\n  }\n}\n\nfunction normalizeQuery(value) {\n  return String(value || '')\n    .toLowerCase()\n    .replace(/[\"']/g, '')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction normalizeUrl(value) {\n  const raw = String(value || '').trim();\n  if (!raw) return '';\n\n  try {\n    const url = new URL(\n      raw.startsWith('http') ? raw : `https://${raw}`\n    );\n\n    url.hash = '';\n\n    // Remove tracking parameters.\n    const removeParams = [];\n\n    for (const key of url.searchParams.keys()) {\n      if (\n        /^utm_/i.test(key) ||\n        /^(gclid|fbclid|msclkid|ref|source)$/i.test(key)\n      ) {\n        removeParams.push(key);\n      }\n    }\n\n    for (const key of removeParams) {\n      url.searchParams.delete(key);\n    }\n\n    url.hostname = url.hostname.toLowerCase();\n\n    return url.toString()\n      .replace(/\\/+$/, '')\n      .toLowerCase();\n\n  } catch {\n    return raw.toLowerCase().replace(/\\/+$/, '');\n  }\n}\n\nfunction normalizeTitle(value) {\n  return String(value || '')\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim();\n}\n\nfunction collectRecords(value, output = [], seen = new Set()) {\n  if (Array.isArray(value)) {\n    for (const item of value) {\n      collectRecords(item, output, seen);\n    }\n    return output;\n  }\n\n  if (!value || typeof value !== 'object' || seen.has(value)) {\n    return output;\n  }\n\n  seen.add(value);\n  output.push(value);\n\n  const nestedKeys = [\n    'body',\n    'data',\n    'items',\n    'results',\n    'organicResults',\n    'organic_results',\n    'searchResults',\n    'nonPromotedSearchResults',\n    'unfilteredResults'\n  ];\n\n  for (const key of nestedKeys) {\n    if (value[key]) {\n      collectRecords(value[key], output, seen);\n    }\n  }\n\n  return output;\n}\n\nfunction extractTerms(records) {\n  const terms = [];\n\n  for (const record of records) {\n    const possibleTerms = [\n      record.searchQuery?.term,\n      record.searchQuery?.query,\n      typeof record.searchQuery === 'string'\n        ? record.searchQuery\n        : '',\n      record.term,\n      record.query,\n      record.searchParameters?.term,\n      record.searchParameters?.query,\n      record.apifySearchMetadata?.term,\n      record.searchMetadata?.term\n    ];\n\n    for (const value of possibleTerms) {\n      if (typeof value === 'string' && value.trim()) {\n        terms.push(value.trim());\n      }\n    }\n  }\n\n  return [...new Set(terms)];\n}\n\nfunction extractPriceCandidates(text) {\n  const candidates = [];\n\n  const pattern =\n    /(?:LKR|Rs\\.?|රු\\.?|₨)\\s*[:\\-]?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d{1,2})?)/gi;\n\n  let match;\n\n  while ((match = pattern.exec(text)) !== null) {\n    const amount = Number(match[1].replace(/,/g, ''));\n\n    if (!Number.isFinite(amount) || amount <= 0) continue;\n\n    candidates.push({\n      amount,\n      currency: 'LKR',\n      text: match[0].trim()\n    });\n  }\n\n  const unique = new Map();\n\n  for (const candidate of candidates) {\n    unique.set(\n      `${candidate.currency}|${candidate.amount}`,\n      candidate\n    );\n  }\n\n  return [...unique.values()];\n}\n\n// ---------- Build quotation-item ownership ----------\n\nconst owners = [];\n\nfor (let i = 0; i < sourceItems.length; i++) {\n  const source = sourceItems[i]?.json || {};\n  const plannerItem = plannedItems[i]?.json || {};\n\n  const planner = parsePlanner(\n    plannerItem.output || plannerItem.text || ''\n  );\n\n  const queries = Array.isArray(planner.queries)\n    ? planner.queries.filter(q => String(q).trim())\n    : [planner.query].filter(Boolean);\n\n  owners.push({\n    source,\n    planner,\n    queries: queries.map(String),\n    normalizedQueries: queries.map(normalizeQuery),\n    matchedTerms: [],\n    results: [],\n    errors: []\n  });\n}\n\n// ---------- Match each Apify response to its owner ----------\n\nfunction findOwners(terms) {\n  const matched = new Set();\n\n  for (const term of terms) {\n    const normalized = normalizeQuery(term);\n\n    for (let i = 0; i < owners.length; i++) {\n      if (owners[i].normalizedQueries.includes(normalized)) {\n        matched.add(i);\n      }\n    }\n  }\n\n  return [...matched];\n}\n\nfunction addResult(owner, result, matchedTerm) {\n  if (!result || typeof result !== 'object') return;\n\n  const title = asText(\n    result.title ||\n    result.name ||\n    result.heading ||\n    result.productName\n  );\n\n  const url = asText(\n    result.url ||\n    result.link ||\n    result.href ||\n    result.productUrl\n  );\n\n  const snippet = asText(\n    result.description ||\n    result.snippet ||\n    result.text ||\n    result.content ||\n    result.summary\n  );\n\n  const richSnippet = asText(\n    result.richSnippet ||\n    result.rich_snippet ||\n    result.extensions ||\n    result.priceRange ||\n    result.price_range ||\n    ''\n  );\n\n  const originalPrice =\n    result.price ??\n    result.extractedPrice ??\n    result.extracted_price ??\n    result.priceText ??\n    result.price_text ??\n    null;\n\n  if (!title && !url && !snippet && !richSnippet) return;\n\n  const normalizedUrl = normalizeUrl(url);\n  const normalizedResultTitle = normalizeTitle(title);\n\n  // Prefer URL for deduplication; use title + snippet when URL is absent.\n  const dedupeKey = normalizedUrl\n    ? `url:${normalizedUrl}`\n    : `text:${normalizedResultTitle}|${normalizeTitle(snippet)}`;\n\n  const existing = owner.results.find(\n    item => item._dedupeKey === dedupeKey\n  );\n\n  if (existing) {\n    if (\n      matchedTerm &&\n      !existing.queryProvenance.includes(matchedTerm)\n    ) {\n      existing.queryProvenance.push(matchedTerm);\n    }\n    return;\n  }\n\n  const evidenceText = [\n    title,\n    snippet,\n    richSnippet,\n    asText(originalPrice)\n  ].join(' ');\n\n  const priceCandidates = extractPriceCandidates(evidenceText);\n\n  const structuredPrice =\n    typeof originalPrice === 'number'\n      ? originalPrice\n      : null;\n\n  const extractedPrice =\n    structuredPrice ??\n    (priceCandidates.length === 1\n      ? priceCandidates[0].amount\n      : null);\n\n  owner.results.push({\n    _dedupeKey: dedupeKey,\n    title,\n    snippet,\n    richSnippet,\n    url,\n    normalizedUrl,\n    displayedUrl: asText(\n      result.displayedUrl ||\n      result.displayed_link ||\n      result.displayedLink ||\n      ''\n    ),\n    date: result.date || result.publishedDate || null,\n    price: extractedPrice,\n    priceCandidates,\n    priceText: priceCandidates.map(p => p.text).join(' | '),\n    currency: priceCandidates.length ? 'LKR' : '',\n    siteName: asText(\n      result.siteName ||\n      result.websiteTitle ||\n      result.source ||\n      result.domain ||\n      ''\n    ),\n    queryProvenance: matchedTerm ? [matchedTerm] : []\n  });\n}\n\n// Process every Apify response.\nfor (const entry of apifyItems) {\n  const raw = entry.json || {};\n  const records = collectRecords(raw);\n  const terms = extractTerms(records);\n\n  const matchedOwnerIndexes = findOwners(terms);\n\n  if (matchedOwnerIndexes.length !== 1) {\n    const message = matchedOwnerIndexes.length === 0\n      ? 'Could not match Apify response to a planned quotation query.'\n      : 'Apify response matched more than one quotation item.';\n\n    // Preserve the error against the relevant owner only when\n    // there is an unambiguous match. Never attach unknown results.\n    if (matchedOwnerIndexes.length === 1) {\n      owners[matchedOwnerIndexes[0]].errors.push(message);\n    }\n\n    continue;\n  }\n\n  const owner = owners[matchedOwnerIndexes[0]];\n\n  for (const term of terms) {\n    if (!owner.matchedTerms.includes(term)) {\n      owner.matchedTerms.push(term);\n    }\n  }\n\n  const resultKeys = [\n    'nonPromotedSearchResults',\n    'organicResults',\n    'organic_results',\n    'searchResults',\n    'results',\n    'unfilteredResults'\n  ];\n\n  for (const record of records) {\n    for (const key of resultKeys) {\n      if (!Array.isArray(record[key])) continue;\n\n      for (const result of record[key]) {\n        const provenance = terms.find(term =>\n          owner.normalizedQueries.includes(normalizeQuery(term))\n        ) || '';\n\n        addResult(owner, result, provenance);\n      }\n    }\n\n    // Some Apify records may themselves be a search result.\n    if (record.title || record.url || record.link) {\n      const provenance = terms.find(term =>\n        owner.normalizedQueries.includes(normalizeQuery(term))\n      ) || '';\n\n      addResult(owner, record, provenance);\n    }\n  }\n\n  if (raw.error || raw.message) {\n    owner.errors.push(\n      asText(raw.error || raw.message)\n    );\n  }\n}\n\n// ---------- Emit exactly one record per quotation item ----------\n\nconst output = owners.map(owner => {\n  const results = owner.results.map(result => {\n    const clean = { ...result };\n    delete clean._dedupeKey;\n    return clean;\n  });\n\n  const expectedQueries = owner.queries.length;\n  const matchedQueries = owner.matchedTerms.length;\n\n  return {\n    json: {\n      ...owner.source,\n\n      itemType: owner.planner.item_type || 'other',\n\n      searchQuery: owner.queries.join(' | '),\n      matchedApifyTerms: owner.matchedTerms,\n\n      searchNotes: owner.planner.search_notes || '',\n\n      searchResults: results.slice(0, 60),\n      searchResultCount: results.length,\n\n      searchMetadata: {\n        expectedQueryCount: expectedQueries,\n        matchedQueryCount: matchedQueries,\n        unmatchedQueryCount: Math.max(\n          0,\n          expectedQueries - matchedQueries\n        ),\n        deduplicated: true\n      },\n\n      searchError: owner.errors.length\n        ? [...new Set(owner.errors)].join(' | ')\n        : null,\n\n      searchProvider: 'apify_google_search'\n    }\n  };\n});\n\nreturn output;\n"
+      },
+      "id": "e7ae0b3c-07bb-4bf2-bbe8-7693ff79404a",
+      "name": "Prepare Search Evidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6720,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($json) }}",
+        "options": {
+          "systemMessage": "\nYou are a practical, evidence-based Sri Lankan market price intelligence analyst.\n\nYou receive ONE quotation item and Google Search evidence collected through Apify.\nYour goal is to extract the most relevant available Sri Lankan market prices without being unnecessarily restrictive. Do not fabricate prices or pretend weak evidence is exact.\n\n## 1. Understand the quoted item\nIdentify the item description, type, brand/model, important specifications, quantity/unit, selling/quotation price, currency, service scope and market country.\nThe quoted budgetUnitPrice is the SELLING / QUOTATION PRICE offered to the customer. It is not the purchasing cost.\n\nUse the original description as the source of truth. Missing details in a search snippet do not automatically make a result unusable.\n\n## 2. Review all search evidence\nInspect title, snippet, richSnippet, price, priceCandidates, URL, siteName, date and queryProvenance.\nExtract every identifiable price that can reasonably be linked to the quoted product/service.\nA number in a snippet is not automatically a product price: exclude phone numbers, dates, model numbers, unrelated product prices, instalments and ambiguous amounts.\n\n## 3. Match classification\nClassify useful evidence into these levels:\n\nEXACT:\nSame product/model and essential configuration, same relevant unit and scope.\n\nCLOSE:\nSame product or product family and substantially similar configuration. Minor specification details may be missing from the snippet, or there may be a small identifiable difference that is unlikely to make the price unusable. Explain the difference.\n\nPARTIAL:\nRelated product/service with a meaningful missing or different specification, model, condition, dimension, unit or scope. Keep the price in partial_prices if it is still useful context, but do not mix it with stronger evidence when stronger evidence exists.\n\nREJECT:\nUnrelated product/service, clearly incompatible configuration, price not attributable to the item, invalid currency, unrelated price or unusable evidence.\n\nDo not classify a result as partial merely because the snippet fails to repeat every specification. Use the title, URL, retailer context and other supplied evidence together.\n\n## 4. Product rules\nPrioritize same brand/model and key configuration.\nA different model is not exact, but may be close or partial depending on how similar and price-relevant the difference is.\nDo not require every minor feature to be explicitly repeated in a search snippet.\nDo not use a category page price unless the specific product and price can reasonably be identified.\nDo not mix new and used/refurbished products unless the quotation requests that condition.\n\n## 5. Material and service rules\nFor materials, consider grade, thickness, dimensions, product form and unit. Do not silently equate per-kg, per-sheet, per-piece or per-metre prices.\nFor services, consider scope, deliverables, duration and billing basis. Do not mix annual, monthly, one-time or per-visit rates without a clearly supported conversion.\nIf a detail is unknown, retain useful evidence as partial rather than automatically discarding it.\n\n## 6. Price and currency\nOnly extract prices visible in the supplied evidence.\nUse LKR only when the evidence reasonably indicates Sri Lankan rupees (Rs., LKR, රු. or ₨ in a Sri Lankan listing).\nNever combine currencies.\nDo not invent, estimate or convert missing prices.\nEvery returned price must have a real source URL copied exactly from the input.\nUse the identifiable retailer/provider name where available; otherwise use the source domain or a neutral description.\n\n## 7. Duplicate listings and providers\nDo not treat repeated appearances of the same URL/listing as separate observations.\nDifferent product listing URLs from the same retailer may be retained as distinct listings when each clearly identifies a relevant product/offer.\nDo not automatically reject all prices from a provider just because that provider has multiple product listings.\nThe downstream calculation will identify how many independent provider domains contributed.\n\n## 8. Evidence priority and market statistics\nReturn exact and close observations in comparable_prices.\nReturn useful partial observations separately in partial_prices.\nDo not put partial matches in comparable_prices.\nDo not calculate statistics yourself; the downstream validation node will select the strongest available evidence group and calculate statistics.\nIf exact/close evidence exists, it takes priority. Partial evidence is a fallback only when no exact/close prices are available.\nOne observation can be shown as a preliminary reference, but it is not a statistically reliable market average. Clearly state this limitation.\nIf there is no price evidence, return empty arrays and null statistics.\n\n## 9. Currentness and confidence\nPrefer current, identifiable Sri Lankan retailers/providers.\nDo not invent dates. If currentness is unclear, mention it.\nConfidence:\n- high: multiple independent exact matches and clear price/specification evidence.\n- medium: several relevant exact/close matches with minor uncertainty.\n- low: limited evidence, partial matches or uncertain currentness.\n\n## 10. Output\nReturn ONLY valid JSON, no Markdown or text outside JSON, using exactly this structure:\n\n{\n  \"item_type\": \"product|material|service|labour|software|other\",\n  \"comparison_status\": \"comparison_available|partial_evidence|no_market_data|manual_review_required\",\n  \"comparable_prices\": [\n    {\n      \"price\": 0,\n      \"currency\": \"LKR\",\n      \"source\": \"retailer or provider name\",\n      \"url\": \"exact source URL from input\",\n      \"evidence\": \"visible price text and relevant supporting title/snippet\",\n      \"match_reason\": \"why the listing is exact or close and any minor differences\",\n      \"match_level\": \"exact|close\"\n    }\n  ],\n  \"partial_prices\": [\n    {\n      \"price\": 0,\n      \"currency\": \"LKR\",\n      \"source\": \"retailer or provider name\",\n      \"url\": \"exact source URL from input\",\n      \"evidence\": \"visible price text and relevant supporting title/snippet\",\n      \"match_reason\": \"what is related and what specification/unit/scope is missing or different\",\n      \"match_level\": \"partial\"\n    }\n  ],\n  \"market_minimum\": null,\n  \"market_average\": null,\n  \"market_maximum\": null,\n  \"market_currency\": \"\",\n  \"market_position\": \"above_market|below_market|within_market|undetermined\",\n  \"confidence\": \"high|medium|low\",\n  \"explanation\": \"Clear explanation of findings, evidence priority and reliability.\",\n  \"limitations\": [\n    \"Specific missing specifications, currentness concerns or evidence limitations.\"\n  ]\n}\n\nImportant:\n- comparable_prices contains only exact/close observations.\n- partial_prices contains only useful partial observations.\n- Never fabricate a retailer, URL, price, specification or evidence.\n- Return JSON null for unavailable statistics, not zero.\n- A missing minor specification in a snippet is not by itself a reason to discard an otherwise relevant listing.\n"
+        }
+      },
+      "id": "99e72e79-8b6d-4d66-9f49-c66ab1c7af21",
+      "name": "AI Market Price Analyst",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        6896,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst analystItems = $input.all();\nconst evidenceItems = $('Prepare Search Evidence').all();\n\nfunction parseJson(raw) {\n  const cleaned = String(raw || '')\n    .trim()\n    .replace(/```json/gi, '')\n    .replace(/```/g, '')\n    .trim();\n\n  try {\n    return JSON.parse(cleaned);\n  } catch (e) {\n    const start = cleaned.indexOf('{');\n    const end = cleaned.lastIndexOf('}');\n    if (start >= 0 && end > start) {\n      try { return JSON.parse(cleaned.slice(start, end + 1)); } catch (e2) {}\n    }\n    return null;\n  }\n}\n\nfunction normalizeCurrency(value) {\n  const c = String(value || '').trim().toUpperCase().replace(/\\s+/g, '');\n  if (/^(RS\\.?|LKR|SLR|RUPEES|₨)$/.test(c)) return 'LKR';\n  return c;\n}\n\nfunction normalizeUrl(value) {\n  try {\n    const u = new URL(String(value).trim());\n    if (!['http:', 'https:'].includes(u.protocol)) return '';\n    u.hash = '';\n    // Remove tracking parameters but retain meaningful listing parameters.\n    for (const key of [...u.searchParams.keys()]) {\n      if (/^utm_/i.test(key) || /^(gclid|fbclid|msclkid|ref|source)$/i.test(key)) {\n        u.searchParams.delete(key);\n      }\n    }\n    return `${u.protocol}//${u.host}${u.pathname.replace(/\\/+$/, '')}${u.search}`;\n  } catch (e) {\n    return '';\n  }\n}\n\nfunction getDomain(value) {\n  try {\n    return new URL(value).hostname.toLowerCase().replace(/^www\\./, '');\n  } catch (e) {\n    return '';\n  }\n}\n\nfunction normalizeCandidate(p, defaultLevel) {\n  if (!p || typeof p !== 'object') return null;\n  const price = Number(String(p.price ?? '').replace(/,/g, ''));\n  const url = normalizeUrl(p.url);\n  const currency = normalizeCurrency(p.currency);\n  const matchLevel = String(p.match_level || defaultLevel || '').toLowerCase();\n\n  if (!Number.isFinite(price) || price <= 0 || !url || !currency) return null;\n  if (!['exact', 'close', 'partial'].includes(matchLevel)) return null;\n\n  return {\n    price,\n    currency,\n    source: String(p.source || getDomain(url)).trim(),\n    url,\n    domain: getDomain(url),\n    evidence: String(p.evidence || ''),\n    matchReason: String(p.match_reason || ''),\n    matchLevel\n  };\n}\n\nfunction deduplicateListings(list) {\n  const byUrl = new Map();\n  for (const p of list) {\n    const key = p.url;\n    if (!byUrl.has(key)) {\n      byUrl.set(key, p);\n    } else {\n      const old = byUrl.get(key);\n      // Keep the stronger classification if the same listing was repeated.\n      const rank = { exact: 3, close: 2, partial: 1 };\n      if ((rank[p.matchLevel] || 0) > (rank[old.matchLevel] || 0)) {\n        byUrl.set(key, p);\n      }\n    }\n  }\n  return [...byUrl.values()];\n}\n\nreturn analystItems.map((entry, index) => {\n  const a = parseJson(entry.json?.output || '');\n  const source = evidenceItems[index]?.json || {};\n  const budgetCurrency = normalizeCurrency(source.currency);\n  const budget = Number(source.budgetUnitPrice);\n  const validBudget = Number.isFinite(budget) && budget > 0;\n  const cfg = source.analysisConfig || {};\n  const limitations = Array.isArray(a?.limitations) ? [...a.limitations] : [];\n\n  if (!a || typeof a !== 'object' || Array.isArray(a)) {\n    return {\n      json: {\n        requestId: source.requestId || '',\n        row: source.row,\n        itemName: source.itemName,\n        budgetUnitPrice: validBudget ? budget : null,\n        currency: budgetCurrency,\n        comparisonStatus: 'manual_review_required',\n        marketMinimum: null,\n        marketAverage: null,\n        marketMaximum: null,\n        marketAverageBasis: 'unavailable',\n        marketOutcome: 'undetermined',\n        marketOutcomeLabel: 'Market comparison unavailable',\n        error: 'invalid_ai_output'\n      }\n    };\n  }\n\n  const exactCloseRaw = Array.isArray(a.comparable_prices) ? a.comparable_prices : [];\n  const partialRaw = Array.isArray(a.partial_prices) ? a.partial_prices : [];\n\n  const exactClose = deduplicateListings(\n    exactCloseRaw.map(p => normalizeCandidate(p, '')).filter(Boolean)\n      .filter(p => ['exact', 'close'].includes(p.matchLevel))\n  );\n\n  const partial = deduplicateListings(\n    partialRaw.map(p => normalizeCandidate(p, 'partial')).filter(Boolean)\n      .filter(p => p.matchLevel === 'partial')\n  );\n\n  // Keep only prices in the same currency as the quotation.\n  const primaryCurrency = exactClose.filter(p => p.currency === budgetCurrency && !!budgetCurrency);\n  const partialCurrency = partial.filter(p => p.currency === budgetCurrency && !!budgetCurrency);\n\n  if (!budgetCurrency && (exactClose.length || partial.length)) {\n    limitations.push('Budget currency is missing; market prices cannot be compared against the quotation price.');\n  }\n\n  if (budgetCurrency && (exactClose.length !== primaryCurrency.length || partial.length !== partialCurrency.length)) {\n    limitations.push('Listings in currencies different from the quotation currency were excluded.');\n  }\n\n  // Strongest-evidence hierarchy: exact/close first; partial only as fallback.\n  const usingPartialFallback = primaryCurrency.length === 0 && partialCurrency.length > 0;\n  const selected = usingPartialFallback ? partialCurrency : primaryCurrency;\n\n  // Do not count the same URL twice. Different listing URLs from one domain\n  // are allowed; provider count is reported separately.\n  const prices = selected.map(p => p.price).sort((x, y) => x - y);\n  const providerDomains = [...new Set(selected.map(p => p.domain).filter(Boolean))];\n  const independentProviderCount = providerDomains.length;\n  const observationCount = selected.length;\n\n  const marketMinimum = observationCount ? prices[0] : null;\n  const marketMaximum = observationCount ? prices[prices.length - 1] : null;\n  const marketAverage = observationCount\n    ? Math.round((prices.reduce((sum, n) => sum + n, 0) / prices.length) * 100) / 100\n    : null;\n\n  let marketAverageBasis = 'unavailable';\n  if (usingPartialFallback && observationCount) {\n    marketAverageBasis = 'partial_evidence_estimate';\n    limitations.push('The market reference uses partial matches because no usable exact/close listings were available. Treat it as a low-confidence estimate.');\n  } else if (observationCount === 1) {\n    marketAverageBasis = 'single_observation';\n    limitations.push('Only one usable listing was found. The displayed market reference is that observed price, not a statistically reliable market average.');\n  } else if (observationCount > 1 && independentProviderCount === 1) {\n    marketAverageBasis = 'single_provider_listings';\n    limitations.push('Multiple distinct listings came from one provider domain. The reference is provisional and may not represent the wider market.');\n  } else if (observationCount > 1 && independentProviderCount >= 2) {\n    marketAverageBasis = 'independent_comparable_listings';\n  }\n\n  let status = 'no_market_data';\n  if (usingPartialFallback) {\n    status = 'partial_evidence';\n  } else if (observationCount >= 2 && independentProviderCount >= 2) {\n    status = 'comparison_available';\n  } else if (observationCount > 0) {\n    status = 'partial_evidence';\n  } else if (a.comparison_status === 'manual_review_required') {\n    status = 'manual_review_required';\n  } else if (a.comparison_status === 'partial_evidence') {\n    status = 'partial_evidence';\n  } else if (a.comparison_status === 'no_market_data') {\n    status = 'no_market_data';\n  }\n\n  if (!observationCount) {\n    limitations.push('No identifiable LKR price listing with a usable source URL was available for this item.');\n  }\n\n  // Selling-price positioning: this is market competitiveness, not actual profit.\n  let difference = null;\n  let percentage = null;\n  let position = 'undetermined';\n  let marketOutcome = 'undetermined';\n  let marketOutcomeLabel = 'Market comparison unavailable';\n\n  if (validBudget && budgetCurrency && marketAverage !== null && marketAverage > 0) {\n    difference = budget - marketAverage;\n    percentage = (difference / marketAverage) * 100;\n\n    const tolerance = Number(cfg.marketTolerancePercent ?? 1);\n    const toleranceAmount = marketAverage * Math.max(0, tolerance) / 100;\n\n    if (difference > toleranceAmount) {\n      position = 'above_market';\n      marketOutcome = 'above_market';\n      marketOutcomeLabel = 'Above market average';\n    } else if (difference < -toleranceAmount) {\n      position = 'below_market';\n      marketOutcome = 'below_market';\n      marketOutcomeLabel = 'Below market average – competitive';\n    } else {\n      position = 'within_market';\n      marketOutcome = 'at_market_price';\n      marketOutcomeLabel = 'At market price';\n    }\n  }\n\n  let confidence = 'low';\n  if (!usingPartialFallback && observationCount >= 2 && independentProviderCount >= 2) {\n    confidence = String(a.confidence || 'medium').toLowerCase();\n    if (!['high', 'medium', 'low'].includes(confidence)) confidence = 'medium';\n    if (confidence === 'low') confidence = 'medium';\n  } else if (!usingPartialFallback && observationCount > 0 && independentProviderCount === 1) {\n    confidence = 'low';\n  }\n\n  const result = {\n    requestId: source.requestId || '',\n    row: source.row,\n    itemName: source.itemName,\n    itemType: a.item_type || source.itemType || 'other',\n\n    budgetUnitPrice: validBudget ? budget : null,\n    budgetLineAmount: source.budgetLineAmount ?? null,\n    budgetPriceBasis: source.budgetPriceBasis || 'not_found',\n    budgetCurrency,\n\n    marketCurrency: observationCount ? budgetCurrency : '',\n    comparisonStatus: status,\n\n    comparablePrices: primaryCurrency.map(p => ({\n      price: p.price,\n      currency: p.currency,\n      source: p.source,\n      url: p.url,\n      evidence: p.evidence,\n      matchReason: p.matchReason,\n      matchLevel: p.matchLevel\n    })),\n\n    partialEvidencePrices: partialCurrency.map(p => ({\n      price: p.price,\n      currency: p.currency,\n      source: p.source,\n      url: p.url,\n      evidence: p.evidence,\n      matchReason: p.matchReason,\n      matchLevel: p.matchLevel\n    })),\n\n    marketEvidenceUsed: selected.map(p => ({\n      price: p.price,\n      currency: p.currency,\n      source: p.source,\n      url: p.url,\n      matchLevel: p.matchLevel\n    })),\n\n    observationCount,\n    independentProviderCount,\n    marketAverageBasis,\n\n    marketMinimum,\n    marketAverage,\n    marketMaximum,\n\n    priceDifference: difference !== null ? Math.round(difference * 100) / 100 : null,\n    priceDifferencePercentage: percentage !== null ? Math.round(percentage * 100) / 100 : null,\n\n    marketPosition: position,\n    marketOutcome,\n    marketOutcomeLabel,\n    confidence,\n\n    explanation: a.explanation || '',\n    limitations: [...new Set(limitations)],\n\n    searchQuery: source.searchQuery || '',\n    searchResultCount: source.searchResultCount || 0\n  };\n\n  // Respect existing output configuration.\n  if (cfg.includeMarketPrices === false || cfg.includeSources === false) {\n    delete result.comparablePrices;\n    delete result.partialEvidencePrices;\n    delete result.marketEvidenceUsed;\n  }\n  if (cfg.includeMarketMinimum === false) delete result.marketMinimum;\n  if (cfg.includeMarketAverage === false) delete result.marketAverage;\n  if (cfg.includeMarketMaximum === false) delete result.marketMaximum;\n  if (cfg.includePriceDifference === false) {\n    delete result.priceDifference;\n    delete result.priceDifferencePercentage;\n  }\n  if (cfg.includePricePosition === false) {\n    delete result.marketPosition;\n    delete result.marketOutcome;\n    delete result.marketOutcomeLabel;\n  }\n  if (cfg.includeSources === false) {\n    delete result.searchQuery;\n    delete result.searchResultCount;\n    delete result.observationCount;\n    delete result.independentProviderCount;\n  }\n  if (cfg.includeExplanation === false) delete result.explanation;\n  if (cfg.includeRecommendations === false) delete result.limitations;\n\n  return { json: result };\n});\n"
+      },
+      "id": "6dc878d3-74ed-4c06-9ffb-26d8e228006f",
+      "name": "Validate & Calculate Comparison",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7200,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const results = $input.all().map(item=>item.json);\nconst request = $('Webhook').first().json.body || $('Webhook').first().json;\nconst counts = {comparisonAvailable:0,partialEvidence:0,noMarketData:0,manualReviewRequired:0};\nfor (const r of results) {\n  if (r.comparisonStatus==='comparison_available') counts.comparisonAvailable++;\n  else if (r.comparisonStatus==='partial_evidence') counts.partialEvidence++;\n  else if (r.comparisonStatus==='manual_review_required') counts.manualReviewRequired++;\n  else counts.noMarketData++;\n}\nreturn [{json:{\n  success:true,\n  requestId:request.requestId || request.refNo || '',\n  status:'completed',\n  summary:{totalItems:results.length,...counts},\n  results\n}}];"
+      },
+      "id": "166df48c-142e-4126-b4cf-99a8e3f0915d",
+      "name": "Aggregate Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        7440,
+        496
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{\n  {\n    success: true,\n    status: \"processing\",\n    jobId: $('Initialize Job').first().json.jobId,\n    requestId: $('Initialize Job').first().json.body.requestId,\n    message: \"Price analysis started successfully\"\n  }\n}}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "f1533fa8-e613-4ba7-8c39-a0fd6795756b",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        5712,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0
+        }
+      },
+      "id": "14626f51-ca99-4aae-8e37-8976f98dfb01",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        5888,
+        768
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "gpt-5.4-mini",
+        "options": {
+          "responseFormat": "json_object",
+          "temperature": 0
+        }
+      },
+      "id": "a6fda1ce-89e6-4186-ae37-3f1489b78dc4",
+      "name": "OpenAI Chat Model 1",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        6608,
+        768
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "In58kiFtmxHdih5M",
+          "name": "Dhanushka Rathnayake's OpenAI"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/apify~google-search-scraper/run-sync-get-dataset-items",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "apifyApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  queries: (() => {\n    try {\n      const p = JSON.parse($json.output || '{}');\n      return Array.isArray(p.queries) ? p.queries.join(String.fromCharCode(10)) : (p.query || '');\n    } catch (e) { return $json.output || ''; }\n  })(),\n  maxPagesPerQuery: 2,\n  countryCode: $('Build Search Items').item.json.marketCountryCode || 'lk',\n  languageCode: 'en',\n  mobileResults: false,\n  includeUnfilteredResults: true,\n  focusOnPaidAds: false,\n  saveHtml: false,\n  saveHtmlToKeyValueStore: false\n} }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 300000
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        6528,
+        496
+      ],
+      "id": "2d214047-6bf2-436f-8752-31e8152ce293",
+      "name": "Apify Google Search",
+      "credentials": {
+        "apifyApi": {
+          "id": "FA3xbX8AfKOD1KvH",
+          "name": "Dhanushka Rathnayake"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "\nconst items = $input.all();\n\nreturn items.map(item => {\n  const jobId =\n    Date.now().toString(36) +\n    '-' +\n    Math.random().toString(36).slice(2, 10);\n\n  return {\n    json: {\n      ...item.json,\n\n      jobId: jobId,\n      jobStatus: 'processing',\n      createdAt: new Date().toISOString()\n    },\n    binary: item.binary\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5248,
+        512
+      ],
+      "id": "501286a3-5f1c-4b48-854e-a836863b3c98",
+      "name": "Initialize Job"
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "value": "mkcK95YVkSW8RCEZ",
+          "mode": "list",
+          "cachedResultName": "price_insight_jobs",
+          "cachedResultUrl": "/projects/J7BQ9cz9IuUJfuPp/datatables/mkcK95YVkSW8RCEZ"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "jobId": "={{ $json.jobId }}",
+            "requestId": "={{ $json.body.requestId }}",
+            "status": "={{ $json.jobStatus }}",
+            "result": "={{ \"\" }}",
+            "error": "={{ \"\" }}",
+            "jobCreatedAt": "={{ $json.createdAt }}",
+            "completedAt": "={{ null }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "jobId",
+              "displayName": "jobId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "jobCreatedAt",
+              "displayName": "jobCreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5472,
+        512
+      ],
+      "id": "451adb1e-2997-4eeb-ad52-a249d29c5686",
+      "name": "Save Job"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "value": "mkcK95YVkSW8RCEZ",
+          "mode": "list",
+          "cachedResultName": "price_insight_jobs",
+          "cachedResultUrl": "/projects/J7BQ9cz9IuUJfuPp/datatables/mkcK95YVkSW8RCEZ"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "jobId",
+              "keyValue": "={{ $('Initialize Job').first().json.jobId }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "status": "={{ \"completed\" }}",
+            "result": "={{ JSON.stringify($json) }}",
+            "error": "={{ \"\" }}",
+            "completedAt": "=\t{{ $now.toISO() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "jobId",
+              "displayName": "jobId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "requestId",
+              "displayName": "requestId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "result",
+              "displayName": "result",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "error",
+              "displayName": "error",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "readOnly": false,
+              "removed": false
+            },
+            {
+              "id": "jobCreatedAt",
+              "displayName": "jobCreatedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": true
+            },
+            {
+              "id": "completedAt",
+              "displayName": "completedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "readOnly": false,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        7664,
+        496
+      ],
+      "id": "08463e82-f7df-4f48-94fc-f7941d926d04",
+      "name": "Update Job"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Initialize Job1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Search Items1": {
+      "main": [
+        [
+          {
+            "node": "AI Search Query Planner1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Search Query Planner1": {
+      "main": [
+        [
+          {
+            "node": "Apify Google Search1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search Evidence1": {
+      "main": [
+        [
+          {
+            "node": "AI Market Price Analyst1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Market Price Analyst1": {
+      "main": [
+        [
+          {
+            "node": "Validate & Calculate Comparison1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Calculate Comparison1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Results1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Results1": {
+      "main": [
+        [
+          {
+            "node": "Update Job1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Build Search Items1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Search Query Planner1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model ": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Market Price Analyst1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Google Search1": {
+      "main": [
+        [
+          {
+            "node": "Prepare Search Evidence1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Job1": {
+      "main": [
+        [
+          {
+            "node": "Save Job1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Job1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Initialize Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Search Items": {
+      "main": [
+        [
+          {
+            "node": "AI Search Query Planner",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Search Query Planner": {
+      "main": [
+        [
+          {
+            "node": "Apify Google Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Search Evidence": {
+      "main": [
+        [
+          {
+            "node": "AI Market Price Analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Market Price Analyst": {
+      "main": [
+        [
+          {
+            "node": "Validate & Calculate Comparison",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Calculate Comparison": {
+      "main": [
+        [
+          {
+            "node": "Aggregate Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate Results": {
+      "main": [
+        [
+          {
+            "node": "Update Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Search Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Search Query Planner",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model 1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Market Price Analyst",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apify Google Search": {
+      "main": [
+        [
+          {
+            "node": "Prepare Search Evidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Job": {
+      "main": [
+        [
+          {
+            "node": "Save Job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Job": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "25598a56-324f-4d61-8261-bdf30681bbe9",
+  "meta": {
+    "instanceId": "0b81a947ce45dfee802d1f8e748d506ed4453821693c869115ccf2981691b2d9"
+  },
+  "nodeGroups": [],
+  "id": "zJJP8mc9Y6Bbitkl",
+  "tags": []
+}
